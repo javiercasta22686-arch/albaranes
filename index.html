@@ -296,7 +296,7 @@ async function cobrar(a,after){
   if(imp==null||imp<=0)return toast('Pon una cantidad válida');if(imp>q+0.001)return toast('Es más de lo que le queda ('+eur(q)+')');
   a.pagos=[...pagosDe(a),{f:hoy(),imp:r2(imp)}];
   if(queda({...a,estado:'pendiente'})<=0.001){a.estado='pagado';a.pagadoEn=hoy();toast('Albarán Nº '+a.num+' pagado del todo')}else toast('Apuntado a cuenta. Le queda '+eur(queda(a)));
-  saveAlb(a);after&&after();
+  saveAlb(a);go('ver',{alb:a.id,cobrado:true},V==='ver');if(V==='ver')render();
 }
 const AG={'bar-debora':'Periquillo','bar-tibur':'Eddie Raúl','bar-rocio':'Marcelo Gualoto','bar-nora':'Nora'};
 const CALLE={id:'calle',n:'Venta a la calle',t:'calle',tel:'',socio:true,d8:false};
@@ -448,13 +448,15 @@ function albTxt(a){
   const t=[`*Bodegas Lairen – reparto de vino*`,`Albarán Nº ${a.num} · ${fF(a.fecha)}`,`Cliente: ${a.cn}`,``];
   for(const l of a.lineas)t.push(l.g?`• ${l.q} × ${l.n} — OBSEQUIO (${eur(l.p)}, dto. 100 %) = 0,00 €`:`• ${l.q} × ${l.n} (${eur(l.p)}) = ${eur(l.p*l.q)}`);
   t.push('',`Importe: ${eur(a.bruto)}`);if(a.dto)t.push(`Descuento 8 %: −${eur(a.des)}`);
-  t.push(`*TOTAL: ${eur(a.total)}* (IVA incluido)`,'',a.estado==='pagado'?'✅ PAGADO':(pagado(a)?`🕒 PENDIENTE: pagado a cuenta ${eur(pagado(a))}, queda ${eur(queda(a))}`:'🕒 PENDIENTE DE PAGO (firmado por el cliente)'),'','Gracias.');
+  const pg=pagosDe(a).filter(p=>p.f!==a.fecha||p.imp<a.total);
+  t.push(`*TOTAL: ${eur(a.total)}* (IVA incluido)`);if(pg.length){t.push('');for(const p of pg)t.push(`Pagado el ${fF(p.f)}: ${eur(p.imp)}`)}
+  t.push('',a.estado==='pagado'?'✅ PAGADO':(pagado(a)?`🕒 PENDIENTE: pagado a cuenta ${eur(pagado(a))}, queda ${eur(queda(a))}`:'🕒 PENDIENTE DE PAGO (firmado por el cliente)'),'','Gracias.');
   return t.join('\n');
 }
 function vVer(){
   const a=S.albs[cur.alb],c0=cliOf(a.cid),c=c0&&a.cid==='calle'?{...c0,tel:a.tel||'',ag:''}:c0;
   setTop('Albarán Nº '+a.num,a.cn,true);
-  $('#app').innerHTML=`${cur.recien?'<p class="hint" style="font-size:16px;color:var(--ok)">Guardado. Ahora envíaselo al cliente:</p>':''}<button class="btn wa" id="pdf">Enviar PDF por WhatsApp</button><p class="hint" id="pdfh" hidden></p>
+  $('#app').innerHTML=`${cur.recien?'<p class="hint" style="font-size:16px;color:var(--ok)">Guardado. Ahora envíaselo al cliente:</p>':''}${cur.cobrado?`<p class="hint" style="font-size:16px;color:var(--ok)">Cobro apuntado. Envíale el albarán ${a.estado==='pagado'?'como PAGADO':'con lo que ha pagado'}:</p>`:''}<button class="btn wa" id="pdf">Enviar PDF por WhatsApp</button><p class="hint" id="pdfh" hidden></p>
   <a class="btn sec" id="wa" href="${esc(waUrl(c&&c.tel,albTxt(a)))}" target="_blank" rel="noopener">Enviar como texto${c&&c.tel?' a su WhatsApp':''}</a>
   <div style="margin-top:14px">${paperH(a)}</div>
 
@@ -462,7 +464,7 @@ function vVer(){
   <button class="btn dan" id="del">Borrar este albarán</button>
 `;
   if(c&&c.ag){const h=document.createElement('p');h.className='hint';h.style.cssText='text-align:center;font-size:16px';h.textContent='En WhatsApp búscalo como: '+c.ag;$('#pdf').after(h)}
-  cur.recien=false;
+  cur.recien=false;cur.cobrado=false;
   $('#pdf').onclick=async()=>{
     const bt=$('#pdf');bt.disabled=true;bt.textContent='Preparando el PDF…';
     const busca=(c&&(c.ag||c.tel))||'';
