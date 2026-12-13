@@ -679,7 +679,7 @@ function vCliente(){
 /* ---------- AJUSTES ---------- */
 function vAjustes(){
   setTop('Ajustes','Precios, productos y tienda');
-  $('#app').innerHTML=`<p class="hint" style="text-align:center">Versión 13/12 21:59</p><h2>Copia de seguridad</h2><div class="card"><p class="hint" style="margin-top:0">Todo se guarda en este móvil. Haz una copia de vez en cuando y mándatela a ti mismo por WhatsApp o al correo. ${S.cfg.ultCopia?'Última copia: '+fF(S.cfg.ultCopia)+'.':'Aún no has hecho ninguna.'}</p><button class="btn" id="bk1">Hacer copia de seguridad</button><button class="btn sec" id="bk2">Recuperar desde una copia</button></div>
+  $('#app').innerHTML=`<p class="hint" style="text-align:center">Versión 13/12 22:04</p><h2>Copia de seguridad</h2><div class="card"><p class="hint" style="margin-top:0">Todo se guarda en este móvil. Haz una copia de vez en cuando y mándatela a ti mismo por WhatsApp o al correo. ${S.cfg.ultCopia?'Última copia: '+fF(S.cfg.ultCopia)+'.':'Aún no has hecho ninguna.'}</p><button class="btn" id="bk1">Hacer copia de seguridad</button><button class="btn sec" id="bk2">Recuperar desde una copia</button></div>
   <h2>Productos y precios</h2><p class="hint">Precios por caja o unidad, con IVA. Toca la foto para cambiarla.</p>
   <div class="card" id="pl">${S.prods.map(p=>`<div class="prow" data-id="${esc(p.id)}"><button class="ph" data-foto="${esc(p.id)}" aria-label="Foto de ${esc(p.n)}">${foto(p)}</button><div><input data-k="n" value="${esc(p.n)}" aria-label="Nombre">
   ${p.reg?'<p class="hint" style="margin:4px 0 0">Solo para obsequios</p>':`<div class="pr"><label>Precio socio<input data-k="s" inputmode="decimal" value="${p.s!=null?String(p.s).replace('.',','):''}"></label><label>Precio no socio<input data-k="ns" inputmode="decimal" placeholder="Falta" value="${p.ns!=null?String(p.ns).replace('.',','):''}"></label></div>`}
@@ -734,7 +734,9 @@ async function hacerCopia(){
   }
   render();
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-  const comprobar=async()=>{try{const t=await (await fetch('index.html?c='+Date.now(),{cache:'no-store'})).text();const m=t.match(/Versión ([0-9/: ]+)</);if(m&&m[1]!=='13/12 21:59'&&!document.getElementById('upd')){const d=document.createElement('button');d.id='upd';d.className='btn';d.style.cssText='position:fixed;left:16px;right:16px;bottom:84px;width:auto;z-index:25;background:#e8731a';d.textContent='Hay una versión nueva. Toca aquí para actualizar';d.onclick=async()=>{try{const r=await navigator.serviceWorker.getRegistration();if(r)await r.update()}catch(e){}location.replace(location.pathname+'?v='+Date.now()+'#inicio')};document.body.append(d)}}catch(e){}};
+  const comprobar=async()=>{try{const t=await (await fetch('index.html?c='+Date.now(),{cache:'no-store'})).text();const m=t.match(/Versión ([0-9/: ]+)</);if(m&&m[1]!=='13/12 22:04'&&!document.getElementById('upd')){let ya='';try{ya=sessionStorage.getItem('updTo')||''}catch(e){}
+    if(V!=='nuevo'&&ya!==m[1]){try{sessionStorage.setItem('updTo',m[1])}catch(e){}try{const r=await navigator.serviceWorker.getRegistration();if(r)await r.update()}catch(e){}location.replace(location.pathname+'?v='+Date.now()+'#'+(V==='nuevo'?'inicio':V==='ver'?'historial':V));return}
+    const d=document.createElement('button');d.id='upd';d.className='btn';d.style.cssText='position:fixed;left:16px;right:16px;bottom:84px;width:auto;z-index:25;background:#e8731a';d.textContent='Hay una versión nueva. Toca aquí para actualizar';d.onclick=async()=>{try{const r=await navigator.serviceWorker.getRegistration();if(r)await r.update()}catch(e){}location.replace(location.pathname+'?v='+Date.now()+'#inicio')};document.body.append(d)}}catch(e){}};
   comprobar();document.addEventListener('visibilitychange',()=>{if(!document.hidden)comprobar()});
 })();
 }
