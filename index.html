@@ -58,7 +58,8 @@ h2:first-child{margin-top:4px}
 .prod.has{border-color:var(--wine2)}
 .prod.gmode{border-style:dashed}
 .prod .pb{display:block;width:100%;padding:0;text-align:center}
-.pst{display:flex;align-items:center;justify-content:space-between;margin-top:6px;gap:2px}.pst button{width:38px;height:38px;border-radius:50%;background:var(--soft);font-size:22px;font-weight:900;color:var(--wine2);line-height:1}.pst button[disabled]{opacity:.35}.pst b{font-size:17px;min-width:20px}.prod.gmode .pst button{color:var(--teal)}
+.phw{position:relative}.ov{position:absolute;bottom:3px;width:36px;height:36px;opacity:.92;border-radius:50%;background:var(--wine2);color:#fff;font-size:24px;font-weight:900;line-height:1;box-shadow:0 2px 6px rgba(0,0,0,.25)}.ov.mi{left:4px}.ov.pl{right:4px}.ov[disabled]{display:none}.prod.gmode .ov{background:var(--teal)}
+.qi{width:64px;height:40px;border-radius:12px;border:2px solid var(--line);background:var(--card);text-align:center;font-size:18px;font-weight:900}
 .prod .ph{height:92px;border-radius:12px;display:grid;place-items:center;overflow:hidden;background:var(--soft)}
 .prod .ph img{width:100%;height:100%;object-fit:cover}
 .prod .ph svg{height:84px;width:auto}
@@ -393,6 +394,8 @@ function vNuevo(){
   $('#dto').onclick=()=>{D.dto=!D.dto;$('#dto').classList.toggle('on',D.dto);$('#dto').setAttribute('aria-pressed',D.dto);refresh()};
   $('#modo').onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;D.modo=b.dataset.m;$$('#modo button').forEach(x=>x.classList.toggle('on',x===b));refresh()};
   $('#ps').onclick=e=>{const sb=e.target.closest('[data-k]');if(sb){const k=sb.dataset.k;D.l[k]=Math.max(0,(D.l[k]||0)+(+sb.dataset.d));if(!D.l[k])delete D.l[k];return refresh()}const t=e.target.closest('[data-p]');if(!t)return;const p=S.prods.find(x=>x.id===t.dataset.p);const k=p.id+'|'+(p.reg||D.modo==='regalo'?1:0);D.l[k]=(D.l[k]||0)+1;refresh()};
+  $('#ls').onchange=e=>{const i=e.target.closest('[data-q]');if(!i)return;const n=Math.max(0,Math.floor(num(i.value)||0));if(n)D.l[i.dataset.q]=n;else delete D.l[i.dataset.q];refresh()};
+  $('#ls').addEventListener('focusin',e=>{if(e.target.matches('.qi'))e.target.select()});
   $('#ls').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=b.dataset.k;D.l[k]=Math.max(0,(D.l[k]||0)+(+b.dataset.d));if(!D.l[k])delete D.l[k];refresh()};
   $$('.estado button').forEach(b=>b.onclick=()=>{D.estado=b.dataset.e;$$('.estado button').forEach(x=>x.classList.toggle('on',x===b));$('#fz').hidden=D.estado!=='pendiente';if(D.estado==='pendiente')firmaPad();refresh()});
   $('#fb').onclick=()=>{D.firma=null;firmaPad(true);refresh()};
@@ -402,9 +405,9 @@ function vNuevo(){
 }
 function refresh(){
   const L=dLineas(),k=calc(L,D.dto);
-  $('#mh').textContent=D.modo==='regalo'?'Toca un producto para añadirlo como obsequio (sale a 0 €).':'Toca la foto de un producto para sumar una caja.';
-  $('#ps').innerHTML=S.prods.filter(p=>!p.oculto).map(p=>{const v=D.l[p.id+'|0']||0,g=D.l[p.id+'|1']||0,gm=p.reg||D.modo==='regalo',k=p.id+'|'+(gm?1:0),n=gm?g:v;return `<div class="prod ${v||g?'has':''} ${gm?'gmode':''}"><button class="pb" data-p="${esc(p.id)}" aria-label="Añadir ${esc(p.n)}"><span class="ph">${foto(p)}</span><span class="pn">${esc(p.n)}</span><span class="pp">${p.reg?'Obsequio':eur(precioDe(p,D.precio))}</span></button>${v?`<span class="cnt">${v}</span>`:''}${g?`<span class="cnt g">🎁${g}</span>`:''}<span class="pst"><button data-k="${esc(k)}" data-d="-1" ${n?'':'disabled'} aria-label="Quitar uno">−</button><b>${n}</b><button data-k="${esc(k)}" data-d="1" aria-label="Añadir uno">+</button></span></div>`}).join('');
-  $('#ls').innerHTML=L.length?L.map(l=>{const key=l.pid+'|'+(l.g?1:0);return `<div class="line"><span class="ln">${esc(l.n)}${l.g?'<span class="tag">Obsequio</span>':''}<small>${eur(l.p)} ${l.g?'· dto. 100 %':''}</small></span><span class="step"><button data-k="${esc(key)}" data-d="-1" aria-label="Quitar uno">−</button><b>${l.q}</b><button data-k="${esc(key)}" data-d="1" aria-label="Añadir uno">+</button></span><span class="imp">${eur(l.g?0:l.p*l.q)}</span></div>`}).join(''):'<p class="empty">Todavía no hay nada. Toca los productos de arriba.</p>';
+  $('#mh').textContent=D.modo==='regalo'?'Toca un producto para añadirlo como obsequio (sale a 0 €).':'Toca la foto o el + para sumar. Abajo puedes escribir la cantidad.';
+  $('#ps').innerHTML=S.prods.filter(p=>!p.oculto).map(p=>{const v=D.l[p.id+'|0']||0,g=D.l[p.id+'|1']||0,gm=p.reg||D.modo==='regalo',k=p.id+'|'+(gm?1:0),n=gm?g:v;return `<div class="prod ${v||g?'has':''} ${gm?'gmode':''}"><div class="phw"><button class="pb" data-p="${esc(p.id)}" aria-label="Añadir ${esc(p.n)}"><span class="ph">${foto(p)}</span></button><button class="ov mi" data-k="${esc(k)}" data-d="-1" ${n?'':'disabled'} aria-label="Quitar uno">−</button><button class="ov pl" data-k="${esc(k)}" data-d="1" aria-label="Añadir uno">+</button></div><span class="pn">${esc(p.n)}</span><span class="pp">${p.reg?'Obsequio':eur(precioDe(p,D.precio))}</span>${v?`<span class="cnt">${v}</span>`:''}${g?`<span class="cnt g">🎁${g}</span>`:''}</div>`}).join('');
+  $('#ls').innerHTML=L.length?L.map(l=>{const key=l.pid+'|'+(l.g?1:0);return `<div class="line"><span class="ln">${esc(l.n)}${l.g?'<span class="tag">Obsequio</span>':''}<small>${eur(l.p)} ${l.g?'· dto. 100 %':''}</small></span><span class="step"><button data-k="${esc(key)}" data-d="-1" aria-label="Quitar uno">−</button><input class="qi" data-q="${esc(key)}" inputmode="numeric" value="${l.q}" aria-label="Cantidad"><button data-k="${esc(key)}" data-d="1" aria-label="Añadir uno">+</button></span><span class="imp">${eur(l.g?0:l.p*l.q)}</span></div>`}).join(''):'<p class="empty">Todavía no hay nada. Toca los productos de arriba.</p>';
   $('#tt').innerHTML=`<div><span>Importe</span><span>${eur(k.bruto)}</span></div>${D.dto?`<div><span>Descuento 8 %</span><span>−${eur(k.des)}</span></div>`:''}${k.regalos||L.some(l=>l.g)?`<div><span>Obsequios (valor ${eur(k.regalos)})</span><span>0,00 €</span></div>`:''}<div class="big"><span>TOTAL</span><span>${eur(k.total)}</span></div><div class="hint" style="margin:0">IVA incluido</div>`;
   const falta=!L.length?'Añade algún producto.':!D.estado?'Elige Pagado o Pendiente.':D.estado==='pendiente'&&!D.firma?'Falta la firma del cliente.':'';
   $('#acc').disabled=!!falta;$('#ah').textContent=falta;
