@@ -120,7 +120,7 @@ h2:first-child{margin-top:4px}
 .list .it b{display:block;line-height:1.2}
 .list .it small{color:var(--mut);font-weight:700}
 .pill{border-radius:12px;padding:2px 9px;font-size:12px;font-weight:900;color:#fff;white-space:nowrap}
-.pill.pg{background:var(--ok)}.pill.pe{background:var(--warn)}
+.pill.pg{background:var(--ok)}.pill.an{background:#888}.stamp.an{border-color:#888;color:#888}.pill.pe{background:var(--warn)}
 .fld{display:grid;gap:4px;margin-bottom:12px;font-weight:800;font-size:14px}
 .fld input,.fld select{width:100%;height:50px;border-radius:14px;border:2px solid var(--line);background:var(--card);padding:0 14px;font-size:17px;font-weight:700}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:800}
@@ -247,7 +247,7 @@ function modal(title,html,okTxt='Aceptar',cancel=true){
   });
 }
 async function pedirClave(){
-  const m=await modal('Clave de Javier','<p class="hint">Solo tú puedes borrar albaranes. Escribe tu clave.</p><div class="fld"><input type="password" inputmode="numeric" autocomplete="off" aria-label="Clave"></div>','Confirmar');
+  const m=await modal('Clave','<div class="fld"><input type="password" inputmode="numeric" autocomplete="off" aria-label="Clave"></div>','Confirmar');
   if(!m)return false;
   if(m.querySelector('input').value===String(S.cfg.pin))return true;
   toast('Clave incorrecta');return false;
@@ -293,7 +293,7 @@ const nextNum=()=>Object.values(S.albs).reduce((m,a)=>Math.max(m,a.num||0),0)+1;
 const pagosDe=a=>a.pagos?a.pagos:a.estado==='pagado'?[{f:a.pagadoEn||a.fecha,imp:a.total}]:[];
 const pagado=a=>r2(pagosDe(a).reduce((s,p)=>s+p.imp,0));
 const queda=a=>a.estado==='pagado'?0:Math.max(0,r2(a.total-pagado(a)));
-const debe=cid=>r2(Object.values(S.albs).filter(a=>a.cid===cid&&a.estado==='pendiente').reduce((s,a)=>s+queda(a),0));
+const debe=cid=>r2(Object.values(S.albs).filter(a=>a.cid===cid&&!a.anulado&&a.estado==='pendiente').reduce((s,a)=>s+queda(a),0));
 function verFoto(f){if(!f)return;const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="box"><h3>Factura ${esc(f.num)}</h3><img src="${esc(f.foto)}" alt="Factura" style="width:100%;border-radius:12px"><button class="btn">Cerrar</button></div>`;m.querySelector('button').onclick=()=>m.remove();document.body.append(m)}
 function cuadrar(lista,obj){// busca albaranes que sumen el importe; prefiere los más recientes
   const T=Math.round(obj*100),its=lista.map(a=>Math.round(queda(a)*100));if(T<=0)return [];
@@ -381,8 +381,8 @@ let filtro='';
 function vInicio(){
   const d=new Date();
   setTop('Bodegas Lairen','Reparto de vino · '+d.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'}));
-  const h=Object.values(S.albs).filter(a=>a.fecha===hoy());
-  const pend=r2(Object.values(S.albs).filter(a=>a.estado==='pendiente').reduce((s,a)=>s+queda(a),0));
+  const h=Object.values(S.albs).filter(a=>a.fecha===hoy()&&!a.anulado);
+  const pend=r2(Object.values(S.albs).filter(a=>!a.anulado&&a.estado==='pendiente').reduce((s,a)=>s+queda(a),0));
   $('#app').innerHTML=`<div class="stats"><button class="stat s1" id="stH"><b>${eur(h.reduce((s,a)=>s+a.total,0))}</b><span>Hoy · ${h.length} albarán${h.length===1?'':'es'}</span></button><button class="stat s2" id="stP"><b>${eur(pend)}</b><span>Pendiente de cobro</span></button></div>
   ${Object.keys(S.albs).length&&(!S.cfg.ultCopia||(Date.now()-new Date(S.cfg.ultCopia))>7*864e5)?'<div class="warnbox" style="margin-bottom:8px">Hace más de una semana que no haces copia de seguridad. <button class="tog" id="bkI" style="margin-top:6px;background:#fff">Hacer copia ahora</button></div>':''}<h2>¿A quién le sirves?</h2><input class="search" id="q" placeholder="Buscar bar o tienda" value="${esc(filtro)}" aria-label="Buscar cliente"><div id="cl"></div>`;
   $('#stH').onclick=()=>go('hoy');$('#stP').onclick=()=>{histF='pend';go('historial')};
@@ -492,7 +492,7 @@ function paperH(a){
   </tbody></table>
   <div class="tt"><div><span>Importe</span><span>${eur(a.bruto)}</span></div>${a.dto?`<div><span>Descuento 8 %</span><span>−${eur(a.des)}</span></div>`:''}${a.lineas.some(l=>l.g)?`<div><span>Obsequios (valor ${eur(a.regalos)})</span><span>0,00 €</span></div>`:''}<div class="big"><span>TOTAL</span><span>${eur(a.total)}</span></div><div class="iva">IVA incluido</div></div>
   ${a.firma?`<div class="fi">Firma del cliente<img src="${esc(a.firma)}" alt="Firma"></div>`:''}
-  <div class="stampw"><span class="stamp ${a.estado==='pagado'?'':'pe'}">${a.estado==='pagado'?'PAGADO':'PENDIENTE DE PAGO'}</span>${pagosDe(a).some(p=>p.f!==a.fecha||p.imp<a.total)?`<div style="font-weight:800;color:#1f9d55;margin-top:6px;font-size:14px">${pagosDe(a).map(p=>`Pagado el ${fF(p.f)}: ${eur(p.imp)}${p.fac?' (factura '+esc(p.fac)+')':''}`).join('<br>')}</div>`:''}${a.estado==='pendiente'&&pagado(a)?`<div style="font-weight:900;color:#e8731a;margin-top:4px">Le queda: ${eur(queda(a))}</div>`:''}</div></div>`;
+  <div class="stampw"><span class="stamp ${a.anulado?'an':a.estado==='pagado'?'':'pe'}">${a.anulado?'ANULADO':a.estado==='pagado'?'PAGADO':'PENDIENTE DE PAGO'}</span>${pagosDe(a).some(p=>p.f!==a.fecha||p.imp<a.total)?`<div style="font-weight:800;color:#1f9d55;margin-top:6px;font-size:14px">${pagosDe(a).map(p=>`Pagado el ${fF(p.f)}: ${eur(p.imp)}${p.fac?' (factura '+esc(p.fac)+')':''}`).join('<br>')}</div>`:''}${a.estado==='pendiente'&&pagado(a)?`<div style="font-weight:900;color:#e8731a;margin-top:4px">Le queda: ${eur(queda(a))}</div>`:''}</div></div>`;
 }
 function albTxt(a){
   const t=[`*Bodegas Lairen – reparto de vino*`,`Albarán Nº ${a.num} · ${fF(a.fecha)}`,`Cliente: ${a.cn}`+(a.nsoc?` · Nº socio/cliente ${a.nsoc}`:''),``];
@@ -500,7 +500,7 @@ function albTxt(a){
   t.push('',`Importe: ${eur(a.bruto)}`);if(a.dto)t.push(`Descuento 8 %: −${eur(a.des)}`);
   const pg=pagosDe(a).filter(p=>p.f!==a.fecha||p.imp<a.total);
   t.push(`*TOTAL: ${eur(a.total)}* (IVA incluido)`);if(pg.length){t.push('');for(const p of pg)t.push(`Pagado el ${fF(p.f)}: ${eur(p.imp)}${p.fac?' (factura '+p.fac+')':''}`)}
-  t.push('',a.estado==='pagado'?'✅ PAGADO':(pagado(a)?`🕒 PENDIENTE: pagado a cuenta ${eur(pagado(a))}, queda ${eur(queda(a))}`:'🕒 PENDIENTE DE PAGO (firmado por el cliente)'),'','Gracias.');
+  t.push('',a.anulado?'❌ ANULADO':a.estado==='pagado'?'✅ PAGADO':(pagado(a)?`🕒 PENDIENTE: pagado a cuenta ${eur(pagado(a))}, queda ${eur(queda(a))}`:'🕒 PENDIENTE DE PAGO (firmado por el cliente)'),'','Gracias.');
   return t.join('\n');
 }
 function vVer(){
@@ -511,8 +511,8 @@ function vVer(){
   <div style="margin-top:14px">${paperH(a)}</div>
 
   ${pagosDe(a).some(p=>p.fac&&S.facts[p.fid]&&S.facts[p.fid].foto)?pagosDe(a).filter(p=>p.fac&&S.facts[p.fid]&&S.facts[p.fid].foto).map(p=>`<button class="btn sec" data-ff="${esc(p.fid)}">Ver foto de la factura ${esc(p.fac)}</button>`).join(''):''}
-  ${a.estado==='pendiente'?`<button class="btn ok" id="cob">Cobrar (le queda ${eur(queda(a))})</button>`:''}
-  <button class="btn dan" id="del">Borrar este albarán</button>
+  ${a.estado==='pendiente'&&!a.anulado?`<button class="btn ok" id="cob">Cobrar (le queda ${eur(queda(a))})</button>`:''}
+  ${a.anulado?'<button class="btn sec" id="anu">Quitar la anulación</button>':'<button class="btn dan" id="anu">Anular este albarán</button>'}
 `;
   if(c&&c.ag){const h=document.createElement('p');h.className='hint';h.style.cssText='text-align:center;font-size:16px';h.textContent='En WhatsApp búscalo como: '+c.ag;$('#pdf').after(h)}
   cur.recien=false;cur.cobrado=false;
@@ -527,7 +527,12 @@ function vVer(){
   };
   const cb=$('#cob');if(cb)cb.onclick=()=>cobrar(a,vVer);
   $$('[data-ff]').forEach(b=>b.onclick=()=>verFoto(S.facts[b.dataset.ff]));
-  $('#del').onclick=async()=>{if(!await pedirClave())return;const m=await modal('¿Borrar el albarán Nº '+a.num+'?','<p>Se borrará del todo y no quedará rastro. No se puede deshacer.</p>','Sí, borrar');if(!m)return;delete S.albs[a.id];rm('albaranes/'+a.id);toast('Albarán borrado');go('historial',{},true)};
+  $('#anu').onclick=async()=>{if(a.anulado){a.anulado=false;saveAlb(a);toast('Anulación quitada');return vVer()}
+    if(!await modal('¿Anular el albarán Nº '+a.num+'?','<p>Se queda guardado como ANULADO y ya no cuenta en los totales ni en lo pendiente.</p>','Sí, anular'))return;a.anulado=true;saveAlb(a);toast('Albarán anulado');vVer()};
+  {const nb=document.querySelector('.paper .num');let tmr=null;const off=()=>{clearTimeout(tmr);tmr=null};
+   nb.addEventListener('contextmenu',e=>e.preventDefault());nb.style.userSelect='none';nb.style.webkitUserSelect='none';
+   nb.addEventListener('pointerdown',()=>{off();tmr=setTimeout(async()=>{tmr=null;if(!await pedirClave())return;const m=await modal('¿Borrar el albarán Nº '+a.num+'?','<p>Se borrará del todo y no quedará rastro. No se puede deshacer.</p>','Sí, borrar');if(!m)return;delete S.albs[a.id];rm('albaranes/'+a.id);toast('Albarán borrado');go('historial',{},true)},3000)});
+   ['pointerup','pointerleave','pointercancel'].forEach(ev=>nb.addEventListener(ev,off));}
 }
 let pdfLib=null;
 function cargarPdf(){if(window.jspdf)return Promise.resolve(window.jspdf);if(pdfLib)return pdfLib;pdfLib=new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='jspdf.umd.min.js';sc.onload=()=>ok(window.jspdf);sc.onerror=()=>{pdfLib=null;ko(new Error('pdf'))};document.head.append(sc)});return pdfLib}
@@ -563,7 +568,7 @@ function albImg(a,asCanvas){
       fila('Importe',eur(a.bruto));if(a.dto)fila('Descuento 8 %','−'+eur(a.des));if(a.lineas.some(l=>l.g))fila('Obsequios','0,00 €');
       y+=10;fila('TOTAL',eur(a.total),48,'#7d1d3f',900);x.textAlign='right';F(24,700);x.fillStyle='#7d6670';x.fillText('IVA incluido',W-60,y-14);
       if(parc){y+=10;fila('Pagado a cuenta',eur(pagado(a)),30,'#1f9d55',800);fila('Le queda',eur(queda(a)),34,'#e8731a',900)}
-      const st=a.estado==='pagado';x.save();x.translate(250,y-60);x.rotate(-.24);x.strokeStyle=x.fillStyle=st?'#1f9d55':'#e8731a';x.lineWidth=8;x.globalAlpha=.85;F(st?64:46,900);x.textAlign='center';const tw=x.measureText(st?'PAGADO':'PENDIENTE').width;x.strokeRect(-tw/2-24,-62,tw+48,86);x.fillText(st?'PAGADO':'PENDIENTE',0,0);x.restore();
+      const st=a.estado==='pagado',lb=a.anulado?'ANULADO':st?'PAGADO':'PENDIENTE',co=a.anulado?'#888888':st?'#1f9d55':'#e8731a';x.save();x.translate(250,y-60);x.rotate(-.24);x.strokeStyle=x.fillStyle=co;x.lineWidth=8;x.globalAlpha=.85;F(lb==='PENDIENTE'?46:64,900);x.textAlign='center';const tw=x.measureText(lb).width;x.strokeRect(-tw/2-24,-62,tw+48,86);x.fillText(lb,0,0);x.restore();
       const fin=()=>asCanvas?res(cv):cv.toBlob(b=>res(b),'image/png');
       if(a.firma){x.fillStyle='#7d6670';x.textAlign='left';F(24,700);x.fillText('Firma del cliente',60,y+40);const fi=new Image();fi.onload=()=>{x.drawImage(fi,60,y+56,600,200);fin()};fi.onerror=fin;fi.src=a.firma}else fin();
     };owl.src=OWL;
@@ -572,7 +577,7 @@ function albImg(a,asCanvas){
 
 /* ---------- RESUMEN DEL DÍA ---------- */
 let diaSel=null;
-function cobrosDe(d){const c=[];for(const a of Object.values(S.albs))for(const p of pagosDe(a))if(p.f===d)c.push({...a,total:p.imp,parcial:r2(p.imp)<r2(a.total),resta:queda(a),fac:p.fac});c.sort((a,b)=>a.num-b.num);return {acto:c.filter(a=>a.fecha===d),atr:c.filter(a=>a.fecha!==d)}}
+function cobrosDe(d){const c=[];for(const a of Object.values(S.albs))if(!a.anulado)for(const p of pagosDe(a))if(p.f===d)c.push({...a,total:p.imp,parcial:r2(p.imp)<r2(a.total),resta:queda(a),fac:p.fac});c.sort((a,b)=>a.num-b.num);return {acto:c.filter(a=>a.fecha===d),atr:c.filter(a=>a.fecha!==d)}}
 function cajaTxt(d){const {acto,atr}=cobrosDe(d);const sa=r2(acto.reduce((s,a)=>s+a.total,0)),sb=r2(atr.reduce((s,a)=>s+a.total,0));
   const t=['*DINERO COBRADO ESTE DÍA*','Cobrado en el acto:'];const ac=a=>(a.fac?` (factura ${a.fac})`:'')+(a.parcial?` (a cuenta${a.resta?', le queda '+eur(a.resta):', ya pagado del todo'})`:'');for(const a of acto)t.push(`  ${a.cn} — Nº ${a.num} — ${eur(a.total)}${ac(a)}`);if(!acto.length)t.push('  (nada)');t.push(`  Subtotal: ${eur(sa)}`,'Cobrado de pendientes anteriores:');for(const a of atr)t.push(`  ${a.cn} — Nº ${a.num} del ${fF(a.fecha)} — ${eur(a.total)}${ac(a)}`);if(!atr.length)t.push('  (nada)');t.push(`  Subtotal: ${eur(sb)}`,`*TOTAL A ENTREGAR: ${eur(sa+sb)}*`);return t.join('\n')}
 function resumenTxt(d,lista){
@@ -581,13 +586,13 @@ function resumenTxt(d,lista){
   let tot=0,pg=0,pe=0;
   for(const [cn,as] of Object.entries(grupos)){
     t.push(`*${cn}*`+(as[0].nsoc?` (Nº ${as[0].nsoc})`:''));
-    for(const a of as){t.push(`Albarán Nº ${a.num} — ${a.estado==='pagado'?'PAGADO':'PENDIENTE'}${a.dto?' — dto. 8 %':''}${a.precio==='nosocio'?' — precio no socio':''}`);
+    for(const a of as){if(a.anulado){t.push(`Albarán Nº ${a.num} — ANULADO (no cuenta)`);continue}t.push(`Albarán Nº ${a.num} — ${a.estado==='pagado'?'PAGADO':'PENDIENTE'}${a.dto?' — dto. 8 %':''}${a.precio==='nosocio'?' — precio no socio':''}`);
       for(const l of a.lineas)t.push(l.g?`  ${l.q} × ${l.n} — OBSEQUIO (${eur(l.p)}, dto. 100 %)`:`  ${l.q} × ${l.n} a ${eur(l.p)} = ${eur(l.p*l.q)}`);
       if(a.dto)t.push(`  Descuento 8 %: −${eur(a.des)}`);
       t.push(`  Total: ${eur(a.total)}`);tot+=a.total;pe+=queda(a);pg+=r2(a.total-queda(a))}
     t.push('');
   }
-  if(lista.length)t.push(`*TOTAL VENDIDO EL DÍA: ${eur(tot)}* (IVA incluido)`,`Pagado en el acto: ${eur(pg)} · Queda pendiente: ${eur(pe)}`,`Albaranes: ${lista.length}`);else t.push('Este día no hay albaranes nuevos.');
+  if(lista.length)t.push(`*TOTAL VENDIDO EL DÍA: ${eur(tot)}* (IVA incluido)`,`Pagado en el acto: ${eur(pg)} · Queda pendiente: ${eur(pe)}`,`Albaranes: ${lista.filter(a=>!a.anulado).length}`+(lista.some(a=>a.anulado)?` (+${lista.filter(a=>a.anulado).length} anulado)`:''));else t.push('Este día no hay albaranes nuevos.');
   t.push('',cajaTxt(d));
   return t.join('\n');
 }
@@ -596,7 +601,8 @@ function vHoy(){
   setTop('Resumen del día','Para enviar a la tienda');
   const lista=Object.values(S.albs).filter(a=>a.fecha===d).sort((a,b)=>a.num-b.num);
   const txt=resumenTxt(d,lista);
-  const tot=r2(lista.reduce((s,a)=>s+a.total,0)),pe=r2(lista.filter(a=>a.estado==='pendiente').reduce((s,a)=>s+queda(a),0));
+  const vl=lista.filter(a=>!a.anulado);
+  const tot=r2(vl.reduce((s,a)=>s+a.total,0)),pe=r2(vl.filter(a=>a.estado==='pendiente').reduce((s,a)=>s+queda(a),0));
   const grupos={};for(const a of lista)(grupos[a.cn]=grupos[a.cn]||[]).push(a);
   const {acto,atr}=cobrosDe(d),sa=r2(acto.reduce((s,a)=>s+a.total,0)),sb=r2(atr.reduce((s,a)=>s+a.total,0));
   const fil=a=>`<button class="it row" style="width:100%;text-align:left;padding:6px 0" data-a="${esc(a.id)}"><span class="sp">${esc(a.cn)} · Nº ${a.num}${a.fecha!==d?' <small style="color:var(--mut)">del '+fF(a.fecha)+'</small>':''}${a.fac?' <small style="color:var(--teal)">factura '+esc(a.fac)+'</small>':''}${a.parcial?' <small style="color:var(--warn)">a cuenta'+(a.resta?', le queda '+eur(a.resta):'')+'</small>':''}</span><b>${eur(a.total)}</b></button>`;
@@ -611,7 +617,7 @@ function vHoy(){
   ${S.cfg.tMail?`<a class="btn sec" href="mailto:${esc(S.cfg.tMail)}?subject=${encodeURIComponent('Reparto '+fF(d))}&body=${encodeURIComponent(txt.replace(/\*/g,''))}">Enviar por correo a ${esc(S.cfg.tMail)}</a>`:''}
   ${S.cfg.tTel?'':(S.cfg.tAg?`<p class="hint" style="text-align:center;font-size:16px">En WhatsApp búscala como: ${esc(S.cfg.tAg)}</p>`:'')+'<p class="hint">Pon el WhatsApp de la tienda en Ajustes y se abrirá su chat directamente.</p>'}
   ${caja}
-  <h2>Vendido este día, por cliente</h2>${lista.length?'':'<p class="hint">Ese día no hay albaranes nuevos.</p>'}${Object.entries(grupos).map(([cn,as])=>`<div class="card grp"><h4>${esc(cn)}</h4>${as.map(a=>`<button class="it row" style="width:100%;text-align:left;padding:6px 0" data-a="${esc(a.id)}"><span class="sp">Nº ${a.num} · ${a.lineas.map(l=>l.q+' '+esc(l.n)+(l.g?' (obsequio)':'')).join(', ')}</span><b>${eur(a.total)}</b> <span class="pill ${a.estado==='pagado'?'pg':'pe'}">${a.estado==='pagado'?'Pagado':'Pendiente'}</span></button>`).join('')}</div>`).join('')}
+  <h2>Vendido este día, por cliente</h2>${lista.length?'':'<p class="hint">Ese día no hay albaranes nuevos.</p>'}${Object.entries(grupos).map(([cn,as])=>`<div class="card grp"><h4>${esc(cn)}</h4>${as.map(a=>`<button class="it row" style="width:100%;text-align:left;padding:6px 0" data-a="${esc(a.id)}"><span class="sp">Nº ${a.num} · ${a.lineas.map(l=>l.q+' '+esc(l.n)+(l.g?' (obsequio)':'')).join(', ')}</span><b>${eur(a.total)}</b> <span class="pill ${a.anulado?'an':a.estado==='pagado'?'pg':'pe'}">${a.anulado?'Anulado':a.estado==='pagado'?'Pagado':'Pendiente'}</span></button>`).join('')}</div>`).join('')}
   <details class="card resumen"><summary style="font-weight:800;min-height:32px">Ver el texto que se envía</summary><pre>${esc(txt)}</pre></details>`
   :'<p class="empty">Ese día no hay albaranes ni cobros.</p>'}`;
   $('#dia').onchange=e=>{diaSel=e.target.value||null;vHoy()};
@@ -623,7 +629,7 @@ function vHoy(){
 let histF='todos',histQ='';
 function vHist(){
   setTop('Historial','Todos los albaranes');
-  const pend=r2(Object.values(S.albs).filter(a=>a.estado==='pendiente').reduce((s,a)=>s+queda(a),0));
+  const pend=r2(Object.values(S.albs).filter(a=>!a.anulado&&a.estado==='pendiente').reduce((s,a)=>s+queda(a),0));
   $('#app').innerHTML=`<input class="search" id="hq" placeholder="Buscar por cliente o número" value="${esc(histQ)}" aria-label="Buscar">
   <div class="seg" id="hf" style="margin:12px 0"><button data-f="todos" class="${histF==='todos'?'on':''}">Todos</button><button data-f="pend" class="${histF==='pend'?'on':''}">Pendientes (${eur(pend)})</button></div>
   <div class="card list" id="hl"></div>`;
@@ -634,10 +640,10 @@ function vHist(){
 }
 function pintaHist(){
   const q=slug(histQ);
-  const l=albsArr().filter(a=>(histF!=='pend'||a.estado==='pendiente')&&(!q||slug(a.cn).includes(q)||String(a.num)===histQ.trim()));
+  const l=albsArr().filter(a=>(histF!=='pend'||(!a.anulado&&a.estado==='pendiente'))&&(!q||slug(a.cn).includes(q)||String(a.num)===histQ.trim()));
   let last='';
   $('#hl').innerHTML=l.length?l.slice(0,300).map(a=>{const c=cliOf(a.cid)||{id:'x',n:a.cn};const h=a.fecha!==last?`<p class="hint" style="margin:12px 0 0">${fF(a.fecha)}</p>`:'';last=a.fecha;
-    return h+`<button class="it" data-a="${esc(a.id)}">${logoH(c)}<span class="sp"><b>${esc(a.cn)}</b><small>Nº ${a.num} · ${a.lineas.reduce((s,x)=>s+x.q,0)} uds.</small></span><span style="text-align:right"><b>${eur(a.total)}</b><span class="pill ${a.estado==='pagado'?'pg':'pe'}">${a.estado==='pagado'?'Pagado':'Pendiente'}</span></span></button>`}).join('')
+    return h+`<button class="it" data-a="${esc(a.id)}">${logoH(c)}<span class="sp"><b>${esc(a.cn)}</b><small>Nº ${a.num} · ${a.lineas.reduce((s,x)=>s+x.q,0)} uds.</small></span><span style="text-align:right"><b>${eur(a.total)}</b><span class="pill ${a.anulado?'an':a.estado==='pagado'?'pg':'pe'}">${a.anulado?'Anulado':a.estado==='pagado'?'Pagado':'Pendiente'}</span></span></button>`}).join('')
     :'<p class="empty">No hay albaranes que mostrar.</p>';
 }
 
@@ -645,7 +651,7 @@ function pintaHist(){
 function vCliente(){
   const c=cliOf(cur.cli);
   setTop(c.n,(c.t==='tienda'?'Tienda':'Bar')+(c.nsoc?' · Nº '+c.nsoc:''),true);
-  const as=albsArr().filter(a=>a.cid===c.id),pend=as.filter(a=>a.estado==='pendiente'),dv=debe(c.id);
+  const as=albsArr().filter(a=>a.cid===c.id),pend=as.filter(a=>!a.anulado&&a.estado==='pendiente'),dv=debe(c.id);
   $('#app').innerHTML=`<div class="card" style="text-align:center"><button id="lg" aria-label="Cambiar logo">${logoH(c,'width:96px;height:96px;font-size:34px;')}</button><p class="hint">Toca el círculo para poner su logo o una foto</p>
   <button class="btn" id="nv">Hacer albarán</button></div>
   ${pend.length?`<div class="card"><h2 style="margin:0 0 6px;color:var(--warn)">Pendiente de cobro: ${eur(dv)}</h2>${pend.map(a=>`<div class="line"><span class="ln">Nº ${a.num} · ${fF(a.fecha)}${pagado(a)?`<small>Total ${eur(a.total)} · pagado a cuenta ${eur(pagado(a))}</small>`:''}</span><b>${eur(queda(a))}</b><button class="tog" data-cob="${esc(a.id)}">Cobrado</button></div>`).join('')}<button class="btn" id="cf" style="background:var(--teal)">Cobrar una factura</button><p class="hint">Si te pagan con la factura de Marta: pones su número e importe y la app marca los albaranes que entran.</p></div>`:''}
@@ -659,7 +665,7 @@ function vCliente(){
   <label class="chk"><input type="checkbox" id="cs" ${c.socio!==false?'checked':''}> Es socio (usa precio socio)</label>
   <label class="chk"><input type="checkbox" id="cd" ${c.d8?'checked':''}> Lleva descuento del 8 %</label>
   <button class="btn" id="gc">Guardar datos</button></div>
-  <h2>Sus albaranes</h2><div class="card list">${as.length?as.slice(0,100).map(a=>`<button class="it" data-a="${esc(a.id)}"><span class="sp"><b>Nº ${a.num}</b><small>${fF(a.fecha)}</small></span><b>${eur(a.total)}</b><span class="pill ${a.estado==='pagado'?'pg':'pe'}">${a.estado==='pagado'?'Pagado':'Pendiente'}</span></button>`).join(''):'<p class="empty">Aún no tiene albaranes.</p>'}</div>
+  <h2>Sus albaranes</h2><div class="card list">${as.length?as.slice(0,100).map(a=>`<button class="it" data-a="${esc(a.id)}"><span class="sp"><b>Nº ${a.num}</b><small>${fF(a.fecha)}</small></span><b>${eur(a.total)}</b><span class="pill ${a.anulado?'an':a.estado==='pagado'?'pg':'pe'}">${a.anulado?'Anulado':a.estado==='pagado'?'Pagado':'Pendiente'}</span></button>`).join(''):'<p class="empty">Aún no tiene albaranes.</p>'}</div>
   <button class="btn dan" id="qc">Quitar este cliente</button>`;
   $('#nv').onclick=()=>empezar(c.id);
   const cfb=$('#cf');if(cfb)cfb.onclick=()=>cobrarFactura(c,pend);
@@ -673,7 +679,7 @@ function vCliente(){
 /* ---------- AJUSTES ---------- */
 function vAjustes(){
   setTop('Ajustes','Precios, productos y tienda');
-  $('#app').innerHTML=`<p class="hint" style="text-align:center">Versión 13/12 21:57</p><h2>Copia de seguridad</h2><div class="card"><p class="hint" style="margin-top:0">Todo se guarda en este móvil. Haz una copia de vez en cuando y mándatela a ti mismo por WhatsApp o al correo. ${S.cfg.ultCopia?'Última copia: '+fF(S.cfg.ultCopia)+'.':'Aún no has hecho ninguna.'}</p><button class="btn" id="bk1">Hacer copia de seguridad</button><button class="btn sec" id="bk2">Recuperar desde una copia</button></div>
+  $('#app').innerHTML=`<p class="hint" style="text-align:center">Versión 13/12 21:59</p><h2>Copia de seguridad</h2><div class="card"><p class="hint" style="margin-top:0">Todo se guarda en este móvil. Haz una copia de vez en cuando y mándatela a ti mismo por WhatsApp o al correo. ${S.cfg.ultCopia?'Última copia: '+fF(S.cfg.ultCopia)+'.':'Aún no has hecho ninguna.'}</p><button class="btn" id="bk1">Hacer copia de seguridad</button><button class="btn sec" id="bk2">Recuperar desde una copia</button></div>
   <h2>Productos y precios</h2><p class="hint">Precios por caja o unidad, con IVA. Toca la foto para cambiarla.</p>
   <div class="card" id="pl">${S.prods.map(p=>`<div class="prow" data-id="${esc(p.id)}"><button class="ph" data-foto="${esc(p.id)}" aria-label="Foto de ${esc(p.n)}">${foto(p)}</button><div><input data-k="n" value="${esc(p.n)}" aria-label="Nombre">
   ${p.reg?'<p class="hint" style="margin:4px 0 0">Solo para obsequios</p>':`<div class="pr"><label>Precio socio<input data-k="s" inputmode="decimal" value="${p.s!=null?String(p.s).replace('.',','):''}"></label><label>Precio no socio<input data-k="ns" inputmode="decimal" placeholder="Falta" value="${p.ns!=null?String(p.ns).replace('.',','):''}"></label></div>`}
@@ -686,7 +692,7 @@ function vAjustes(){
   <div class="fld"><label>Nº de cliente de "Venta a la calle" en la bodega<input id="tcn" inputmode="numeric" value="${esc(S.cfg.calleNum||'')}"></label></div>
   <div class="fld"><label>Correo de la tienda (opcional)<input id="tm" type="email" value="${esc(S.cfg.tMail)}"></label></div>
   <button class="btn" id="gt">Guardar</button></div>
-  <h2>Clave para borrar</h2><div class="card"><p class="hint">Al empezar la clave es 1234. Cámbiala por una tuya.</p>
+  <h2>Clave</h2><div class="card"><p class="hint">Al empezar la clave es 1234. Cámbiala por una tuya.</p>
   <div class="fld"><label>Clave actual<input id="k0" type="password" inputmode="numeric"></label></div><div class="fld"><label>Clave nueva<input id="k1" type="password" inputmode="numeric"></label></div>
   <button class="btn" id="gk">Cambiar clave</button></div>`;
   $('#bk1').onclick=hacerCopia;
@@ -728,7 +734,7 @@ async function hacerCopia(){
   }
   render();
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-  const comprobar=async()=>{try{const t=await (await fetch('index.html?c='+Date.now(),{cache:'no-store'})).text();const m=t.match(/Versión ([0-9/: ]+)</);if(m&&m[1]!=='13/12 21:57'&&!document.getElementById('upd')){const d=document.createElement('button');d.id='upd';d.className='btn';d.style.cssText='position:fixed;left:16px;right:16px;bottom:84px;width:auto;z-index:25;background:#e8731a';d.textContent='Hay una versión nueva. Toca aquí para actualizar';d.onclick=async()=>{try{const r=await navigator.serviceWorker.getRegistration();if(r)await r.update()}catch(e){}location.replace(location.pathname+'?v='+Date.now()+'#inicio')};document.body.append(d)}}catch(e){}};
+  const comprobar=async()=>{try{const t=await (await fetch('index.html?c='+Date.now(),{cache:'no-store'})).text();const m=t.match(/Versión ([0-9/: ]+)</);if(m&&m[1]!=='13/12 21:59'&&!document.getElementById('upd')){const d=document.createElement('button');d.id='upd';d.className='btn';d.style.cssText='position:fixed;left:16px;right:16px;bottom:84px;width:auto;z-index:25;background:#e8731a';d.textContent='Hay una versión nueva. Toca aquí para actualizar';d.onclick=async()=>{try{const r=await navigator.serviceWorker.getRegistration();if(r)await r.update()}catch(e){}location.replace(location.pathname+'?v='+Date.now()+'#inicio')};document.body.append(d)}}catch(e){}};
   comprobar();document.addEventListener('visibilitychange',()=>{if(!document.hidden)comprobar()});
 })();
 }
