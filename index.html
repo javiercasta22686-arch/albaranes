@@ -233,6 +233,7 @@ function modal(title,html,okTxt='Aceptar',cancel=true){
     const m=document.createElement('div');m.className='modal';
     m.innerHTML=`<div class="box" role="dialog" aria-modal="true"><h3>${esc(title)}</h3>${html}<button class="btn" data-ok>${esc(okTxt)}</button>${cancel?'<button class="btn sec" data-no>Cancelar</button>':''}</div>`;
     document.body.append(m);
+    const sg=m.querySelector('#cs0');if(sg)sg.onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;m.dataset.socio=b.dataset.s;sg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));m.querySelector('#cnsw').hidden=b.dataset.s==='0'};
     const f=m.querySelector('input');if(f)setTimeout(()=>f.focus(),50);
     const close=v=>{m.remove();res(v)};
     m.querySelector('[data-ok]').onclick=()=>close(m);
@@ -298,7 +299,8 @@ async function cobrar(a,after){
   saveAlb(a);after&&after();
 }
 const AG={'bar-debora':'Periquillo','bar-tibur':'Eddie Raúl','bar-rocio':'Marcelo Gualoto','bar-nora':'Nora'};
-const cliOf=id=>{const c=S.clis.find(c=>c.id===id);if(c&&c.ag==null&&AG[c.id])c.ag=AG[c.id];return c};
+const CALLE={id:'calle',n:'Venta a la calle',t:'calle',tel:'',socio:true,d8:false};
+const cliOf=id=>{if(id==='calle')return CALLE;const c=S.clis.find(c=>c.id===id);if(c&&c.ag==null&&AG[c.id])c.ag=AG[c.id];return c};
 
 /* ---------- navegación ---------- */
 const VIEWS=['inicio','nuevo','ver','hoy','historial','ajustes','cliente'];
@@ -345,7 +347,8 @@ function pintaClis(){
   const sec=(t,l)=>l.length?`<h2>${t}</h2><div class="grid">${l.map(tile).join('')}</div>`:'';
   const f=S.clis.filter(c=>!q||slug(c.n).includes(q));
   const bares=f.filter(c=>c.t!=='tienda'),tiendas=f.filter(c=>c.t==='tienda');
-  $('#cl').innerHTML=sec('Bares',bares)+sec('Tiendas',tiendas)+`<h2>Otro cliente</h2><div class="grid"><button class="cli add" id="addC">+ Añadir cliente</button></div>`;
+  const calle=!q||'venta a la calle'.includes(filtro.toLowerCase())?`<h2>Venta a la calle</h2><div class="grid"><div class="cli" data-c="calle" role="button" tabindex="0"><span class="logo" style="background-color:#e8731a"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span><span class="nm">Venta a la calle</span>${debe('calle')?`<span class="debe">${eur(debe('calle'))}</span>`:''}</div></div>`:'';
+  $('#cl').innerHTML=calle+sec('Bares',bares)+sec('Tiendas',tiendas)+`<h2>Otro cliente</h2><div class="grid"><button class="cli add" id="addC">+ Añadir cliente</button></div>`;
   $('#cl').onclick=e=>{
     const m=e.target.closest('[data-f]');if(m){e.stopPropagation();return go('cliente',{cli:m.dataset.f})}
     const t=e.target.closest('[data-c]');if(t)empezar(t.dataset.c);
@@ -357,13 +360,24 @@ function pintaClis(){
 
 /* ---------- NUEVO ALBARÁN ---------- */
 let D=null;
-function empezar(cid){const c=cliOf(cid);D={cid,precio:c.socio===false?'nosocio':'socio',dto:!!c.d8,modo:'venta',l:{},estado:null,firma:null};go('nuevo')}
+async function empezar(cid){const c=cliOf(cid);let calle=null;
+  if(cid==='calle'){
+    const m=await modal('Venta a la calle',`<div class="seg" id="cs0" style="margin-bottom:12px"><button data-s="1" class="on">Socio</button><button data-s="0">No socio</button></div>
+    <div class="fld"><label>Nombre (opcional)<input id="cn0" autocomplete="off"></label></div>
+    <div class="fld" id="cnsw"><label>Nº de socio (opcional)<input id="cs1" inputmode="numeric" autocomplete="off"></label></div>
+    <div class="fld"><label>Teléfono para WhatsApp (opcional)<input id="ct0" type="tel" inputmode="tel" autocomplete="off"></label></div>`,'Empezar albarán');
+    if(!m)return;
+    const so=m.dataset.socio!=='0';
+    calle={n:m.querySelector('#cn0').value.trim(),ns:so?m.querySelector('#cs1').value.trim():'',tel:m.querySelector('#ct0').value.trim(),socio:so};
+  }
+  D={cid,calle,precio:(calle?!calle.socio:c.socio===false)?'nosocio':'socio',dto:!!c.d8,modo:'venta',l:{},estado:null,firma:null};go('nuevo')}
+const nombreD=()=>{const c=cliOf(D.cid);if(!D.calle)return c.n;const x=D.calle;return 'Venta a la calle'+(x.n?' – '+x.n:'')+(x.socio?(x.ns?' (socio nº '+x.ns+')':' (socio)'):' (no socio)')};
 const dLineas=()=>Object.entries(D.l).filter(([,q])=>q>0).map(([k,q])=>{const[pid,g]=k.split('|');const p=S.prods.find(x=>x.id===pid);return p?{pid,n:p.n,p:precioDe(p,D.precio),q,g:g==='1'}:null}).filter(Boolean);
 function vNuevo(){
   const c=cliOf(D.cid);
-  setTop('Albarán nuevo',c.n+' · Nº '+nextNum(),true);
+  setTop('Albarán nuevo',nombreD()+' · Nº '+nextNum(),true);
   const faltaNS=D.precio==='nosocio'&&S.prods.some(p=>!p.reg&&p.ns==null);
-  $('#app').innerHTML=`<div class="card"><div class="row">${logoH(c,'width:52px;height:52px;margin:0;font-size:19px;')}<b class="sp" style="font-size:19px">${esc(c.n)}</b></div>
+  $('#app').innerHTML=`<div class="card"><div class="row">${logoH(c,'width:52px;height:52px;margin:0;font-size:19px;')}<b class="sp" style="font-size:19px">${esc(nombreD())}</b></div>
   <div class="row" style="margin-top:10px"><div class="seg sp" id="pr"><button data-p="socio" class="${D.precio==='socio'?'on':''}">Precio socio</button><button data-p="nosocio" class="${D.precio==='nosocio'?'on':''}">No socio</button></div><button class="tog ${D.dto?'on':''}" id="dto" aria-pressed="${D.dto}">−8 %</button></div>
   ${faltaNS?'<div class="warnbox">Aún faltan precios de no socio. Donde falte se usa el de socio. Puedes ponerlos en Ajustes.</div>':''}</div>
   <div class="seg gift" id="modo" style="margin:4px 0 12px"><button data-m="venta" class="${D.modo==='venta'?'on':''}">Vender</button><button data-m="regalo" class="g ${D.modo==='regalo'?'on':''}">Regalar (obsequio)</button></div>
@@ -413,7 +427,7 @@ function firmaPad(clear){
 function aceptar(){
   const L=dLineas();if(!L.length||!D.estado)return;
   const k=calc(L,D.dto),c=cliOf(D.cid),now=new Date();
-  const a={id:'a'+uid(),num:nextNum(),fecha:hoy(),hora:pad(now.getHours())+':'+pad(now.getMinutes()),ts:now.getTime(),cid:c.id,cn:c.n,precio:D.precio,dto:D.dto,
+  const a={id:'a'+uid(),num:nextNum(),fecha:hoy(),hora:pad(now.getHours())+':'+pad(now.getMinutes()),ts:now.getTime(),cid:c.id,cn:nombreD(),tel:D.calle?D.calle.tel:undefined,precio:D.precio,dto:D.dto,
     lineas:L,bruto:k.bruto,des:k.des,regalos:k.regalos,total:k.total,estado:D.estado,firma:D.estado==='pendiente'?D.firma:null,pagadoEn:D.estado==='pagado'?hoy():null};
   saveAlb(a);D=null;pad_=null;toast('Albarán Nº '+a.num+' guardado');
   go('ver',{alb:a.id,recien:true},true);
@@ -438,7 +452,7 @@ function albTxt(a){
   return t.join('\n');
 }
 function vVer(){
-  const a=S.albs[cur.alb],c=cliOf(a.cid);
+  const a=S.albs[cur.alb],c0=cliOf(a.cid),c=c0&&a.cid==='calle'?{...c0,tel:a.tel||'',ag:''}:c0;
   setTop('Albarán Nº '+a.num,a.cn,true);
   $('#app').innerHTML=`${cur.recien?'<p class="hint" style="font-size:16px;color:var(--ok)">Guardado. Ahora envíaselo al cliente:</p>':''}<button class="btn wa" id="pdf">Enviar PDF por WhatsApp</button><p class="hint" id="pdfh" hidden></p>
   <a class="btn sec" id="wa" href="${esc(waUrl(c&&c.tel,albTxt(a)))}" target="_blank" rel="noopener">Enviar como texto${c&&c.tel?' a su WhatsApp':''}</a>
@@ -451,6 +465,8 @@ function vVer(){
   cur.recien=false;
   $('#pdf').onclick=async()=>{
     const bt=$('#pdf');bt.disabled=true;bt.textContent='Preparando el PDF…';
+    const busca=(c&&(c.ag||c.tel))||'';
+    if(busca){try{await navigator.clipboard.writeText(busca);toast('Copiado: '+busca+'. En WhatsApp toca la lupa 🔍 y pega.')}catch(e){}}
     try{const blob=await albPdf(a);const r=await compartir(blob,`Albaran-${a.num}-${slug(a.cn)}.pdf`,'Albarán Nº '+a.num);
       if(r==='bajado'){const h=$('#pdfh');h.hidden=false;h.textContent='El PDF se ha guardado en Descargas.'}}
     catch(e){console.warn(e);toast('No se pudo hacer el PDF')}
