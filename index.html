@@ -146,6 +146,9 @@ nav.tabs button.on{color:var(--wine2)}
 .grp{margin-bottom:10px}
 .grp h4{margin:0 0 4px;font-size:17px;font-weight:900}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.rol-ver #addC,.rol-ver #nv,.rol-ver #cob,.rol-ver #anu,.rol-ver [data-cob],.rol-ver #cf,.rol-ver #gc,.rol-ver #qc,.rol-rep #qc{display:none!important}
+.porq{font-size:13px;color:#7d6670;font-weight:700}
+.gente{display:grid;gap:8px;border-bottom:1px solid var(--line);padding:10px 0}
 </style>
 </head>
 <body>
@@ -207,8 +210,13 @@ const IDB=(()=>{let dp=null;
   return {put:(k,v)=>tx('readwrite',s=>s.put(v,k)),del:k=>tx('readwrite',s=>s.delete(k)),clear:()=>tx('readwrite',s=>s.clear()),
     all:async()=>{const d=await open();return new Promise((ok,ko)=>{const out={};const c=d.transaction('kv').objectStore('kv').openCursor();c.onsuccess=()=>{const x=c.result;if(x){out[x.key]=x.value;x.continue()}else ok(out)};c.onerror=()=>ko(c.error)})}};
 })();
-function put(path,data){return IDB.put(path,JSON.parse(JSON.stringify(data))).then(()=>true,e=>{console.warn(e);toast('¡No se ha podido guardar! Haz una copia de seguridad.');return false})}
-function rm(path){IDB.del(path).catch(e=>console.warn(e))}
+const FB=null;let fdb=null,ROL='jefe',USU=null,YO={e:'',n:''};const ALL={};
+const nomJefe=()=>(USU&&USU.jefeN)||'Javier';
+const porDe=x=>x&&x.por||nomJefe();
+function put(path,data){const v=JSON.parse(JSON.stringify(data));
+  if(fdb){ALL[path]=v;fdb.doc(path).set(v).catch(e=>{console.warn(e);toast(e&&e.code==='permission-denied'?'No tienes permiso para cambiar eso':'¡No se ha podido guardar en la nube!')});return Promise.resolve(true)}
+  return IDB.put(path,JSON.parse(JSON.stringify(data))).then(()=>true,e=>{console.warn(e);toast('¡No se ha podido guardar! Haz una copia de seguridad.');return false})}
+function rm(path){if(fdb){delete ALL[path];fdb.doc(path).delete().catch(e=>{console.warn(e);toast('No se ha podido borrar')});return}IDB.del(path).catch(e=>console.warn(e))}
 const saveProds=()=>put('config/productos',{items:S.prods});
 const saveClis=()=>put('config/clientes',{items:S.clis});
 const saveCfg=()=>put('config/ajustes',{...S.cfg});
@@ -219,6 +227,7 @@ function cargar(all){
     if(k==='config/productos'&&v.items)S.prods=v.items;
     else if(k==='config/clientes'&&v.items)S.clis=v.items;
     else if(k==='config/ajustes')S.cfg={...S.cfg,...v};
+    else if(k==='config/usuarios')USU=v;
     else if(k.startsWith('albaranes/'))S.albs[k.slice(10)]=v;
     else if(k.startsWith('fotos/')&&v&&v.d)S.fotos[k.slice(6)]=v.d;
     else if(k.startsWith('facturas/'))S.facts[k.slice(9)]=v;
@@ -277,7 +286,7 @@ function dib(p){
   if(p.f==='abridor')return `<svg viewBox="0 0 100 110"><path d="M14 30h72" stroke="${c}" stroke-width="12" stroke-linecap="round"/><path d="M50 30v22" stroke="#555" stroke-width="5"/><path d="M50 52c10 3 10 9 0 12s-10 9 0 12 10 9 0 12" stroke="#555" stroke-width="4" fill="none"/></svg>`;
   return `<svg viewBox="0 0 80 80"><rect x="10" y="10" width="60" height="60" rx="10" fill="${c}"/></svg>`;
 }
-const foto=p=>S.fotos[p.id]?`<img src="${esc(S.fotos[p.id])}" alt="">`:dib(p);
+const FD=new Set(["miguelete-b", "miguelete-t", "j13-airen", "rosado-3v", "chardonnay-3v", "cabernet", "garrafa5-b", "garrafa5-t", "garrafa2-b", "garrafa2-t"]);const foto=p=>S.fotos[p.id]?`<img src="${esc(S.fotos[p.id])}" alt="">`:FD.has(p.id)?`<img src="img/${p.id}.jpg" alt="">`:dib(p);
 const logoH=(c,st='')=>{const f=S.fotos['c_'+c.id];return f?`<span class="logo" style="${st}background-image:url('${esc(f)}')"></span>`:`<span class="logo" style="${st}background-color:${colOf(c.n)}">${esc(ini(c.n))}</span>`};
 
 /* ---------- cálculos ---------- */
@@ -289,7 +298,7 @@ function calc(lineas,dto){
   return {bruto:r2(bruto),regalos:r2(regalos),des,total:r2(bruto-des)};
 }
 const albsArr=()=>Object.values(S.albs).sort((a,b)=>b.num-a.num);
-const nextNum=()=>Object.values(S.albs).reduce((m,a)=>Math.max(m,a.num||0),0)+1;
+const nextNum=()=>Object.values(S.albs).reduce((m,a)=>Math.max(m,a.num||0),Number(S.cfg.ultNum)||0)+1;
 const pagosDe=a=>a.pagos?a.pagos:a.estado==='pagado'?[{f:a.pagadoEn||a.fecha,imp:a.total}]:[];
 const pagado=a=>r2(pagosDe(a).reduce((s,p)=>s+p.imp,0));
 const queda=a=>a.estado==='pagado'?0:Math.max(0,r2(a.total-pagado(a)));
@@ -326,14 +335,14 @@ function cobrarFactura(c,pend){
   $('#fi').oninput=()=>{const imp=num($('#fi').value);const r=imp?cuadrar(pend,imp):null;st.sel=new Set(r||[]);pinta()};
   $('#fn').oninput=pinta;
   $('#fl').onchange=e=>{const i=e.target.closest('[data-s]');if(!i)return;i.checked?st.sel.add(i.dataset.s):st.sel.delete(i.dataset.s);pinta()};
-  $('#ffo').onclick=async()=>{const d=await pickImage(1400);if(!d)return;st.foto=d;$('#fim').src=d;$('#fim').hidden=false;$('#ffo').textContent='📷 Cambiar la foto'};
+  $('#ffo').onclick=async()=>{const d=await pickImage(fdb?1100:1400);if(!d)return;st.foto=d;$('#fim').src=d;$('#fim').hidden=false;$('#ffo').textContent='📷 Cambiar la foto'};
   $('#fno').onclick=()=>m.remove();
   $('#fok').onclick=()=>{
     const fn=$('#fn').value.trim(),fid='f'+uid(),sel=pend.filter(a=>st.sel.has(a.id));
     const f={id:fid,num:fn,imp:num($('#fi').value)||0,f:hoy(),cid:c.id,albs:sel.map(a=>a.id),foto:st.foto};
     S.facts[fid]=f;put('facturas/'+fid,f);
-    for(const a of sel){const q=queda(a);a.pagos=[...pagosDe(a),{f:hoy(),imp:q,fac:fn,fid}];a.estado='pagado';a.pagadoEn=hoy();a.factura=fn;saveAlb(a)}
-    m.remove();toast('Factura '+fn+' cobrada: '+sel.length+' albarán'+(sel.length===1?'':'es'));vCliente();
+    for(const a of sel){const q=queda(a);a.pagos=[...pagosDe(a),{f:hoy(),imp:q,fac:fn,fid,por:fdb?YO.n:undefined}];a.estado='pagado';a.pagadoEn=hoy();a.factura=fn;saveAlb(a)}
+    m.remove();toast('Factura '+fn+' cobrada: '+sel.length+' '+(sel.length===1?'albarán':'albaranes'));vCliente();
   };
   pinta();
 }
@@ -342,7 +351,7 @@ async function cobrar(a,after){
   const m=await modal('Cobro del albarán Nº '+a.num,`<p>Del ${fF(a.fecha)} · Total ${eur(a.total)}${pagado(a)?' · Ya pagado '+eur(pagado(a)):''}<br><b>Le queda: ${eur(q)}</b></p><div class="fld"><label>¿Cuánto te paga hoy?<input id="ci" inputmode="decimal" value="${String(q).replace('.',',')}"></label></div><p class="hint">Si te paga solo una parte, cambia la cantidad (a cuenta).</p>`,'Apuntar cobro');
   if(!m)return;const imp=num(m.querySelector('#ci').value);
   if(imp==null||imp<=0)return toast('Pon una cantidad válida');if(imp>q+0.001)return toast('Es más de lo que le queda ('+eur(q)+')');
-  a.pagos=[...pagosDe(a),{f:hoy(),imp:r2(imp)}];
+  a.pagos=[...pagosDe(a),{f:hoy(),imp:r2(imp),por:fdb?YO.n:undefined}];
   if(queda({...a,estado:'pendiente'})<=0.001){a.estado='pagado';a.pagadoEn=hoy();toast('Albarán Nº '+a.num+' pagado del todo')}else toast('Apuntado a cuenta. Le queda '+eur(queda(a)));
   saveAlb(a);go('ver',{alb:a.id,cobrado:true},V==='ver');if(V==='ver')render();
 }
@@ -384,8 +393,8 @@ function vInicio(){
   setTop('Bodegas Lairen','Reparto de vino · '+d.toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'}));
   const h=Object.values(S.albs).filter(a=>a.fecha===hoy()&&!a.anulado);
   const pend=r2(Object.values(S.albs).filter(a=>!a.anulado&&a.estado==='pendiente').reduce((s,a)=>s+queda(a),0));
-  $('#app').innerHTML=`<div class="stats"><button class="stat s1" id="stH"><b>${eur(h.reduce((s,a)=>s+a.total,0))}</b><span>Hoy · ${h.length} albarán${h.length===1?'':'es'}</span></button><button class="stat s2" id="stP"><b>${eur(pend)}</b><span>Pendiente de cobro</span></button></div>
-  ${Object.keys(S.albs).length&&(!S.cfg.ultCopia||(Date.now()-new Date(S.cfg.ultCopia))>7*864e5)?'<div class="warnbox" style="margin-bottom:8px">Hace más de una semana que no haces copia de seguridad. <button class="tog" id="bkI" style="margin-top:6px;background:#fff">Hacer copia ahora</button></div>':''}<h2>¿A quién le sirves?</h2><input class="search" id="q" placeholder="Buscar bar o tienda" value="${esc(filtro)}" aria-label="Buscar cliente"><div id="cl"></div>`;
+  $('#app').innerHTML=`<div class="stats"><button class="stat s1" id="stH"><b>${eur(h.reduce((s,a)=>s+a.total,0))}</b><span>Hoy · ${h.length} ${h.length===1?'albarán':'albaranes'}</span></button><button class="stat s2" id="stP"><b>${eur(pend)}</b><span>Pendiente de cobro</span></button></div>
+  ${!fdb&&Object.keys(S.albs).length&&(!S.cfg.ultCopia||(Date.now()-new Date(S.cfg.ultCopia))>7*864e5)?'<div class="warnbox" style="margin-bottom:8px">Hace más de una semana que no haces copia de seguridad. <button class="tog" id="bkI" style="margin-top:6px;background:#fff">Hacer copia ahora</button></div>':''}<h2>¿A quién le sirves?</h2><input class="search" id="q" placeholder="Buscar bar o tienda" value="${esc(filtro)}" aria-label="Buscar cliente"><div id="cl"></div>`;
   $('#stH').onclick=()=>go('hoy');$('#stP').onclick=()=>{histF='pend';go('historial')};
   $('#q').oninput=e=>{filtro=e.target.value;pintaClis()};const bi=$('#bkI');if(bi)bi.onclick=hacerCopia;
   pintaClis();
@@ -409,7 +418,7 @@ function pintaClis(){
 
 /* ---------- NUEVO ALBARÁN ---------- */
 let D=null;
-async function empezar(cid){const c=cliOf(cid);let calle=null;
+async function empezar(cid){if(ROL==='ver')return toast('Tú solo puedes ver los albaranes');const c=cliOf(cid);let calle=null;
   if(cid==='calle'){
     const m=await modal('Venta a la calle',`<div class="seg" id="cs0" style="margin-bottom:12px"><button data-s="1" class="on">Socio</button><button data-s="0">No socio</button></div>
     <div class="fld"><label>Nombre (opcional)<input id="cn0" autocomplete="off"></label></div>
@@ -479,7 +488,7 @@ function aceptar(){
   const L=dLineas();if(!L.length||!D.estado)return;
   const k=calc(L,D.dto),c=cliOf(D.cid),now=new Date();
   const a={id:'a'+uid(),num:nextNum(),fecha:hoy(),hora:pad(now.getHours())+':'+pad(now.getMinutes()),ts:now.getTime(),cid:c.id,cn:nombreD(),nsoc:D.calle?(D.calle.ns||S.cfg.calleNum||''):(c.nsoc||''),tel:D.calle?D.calle.tel:undefined,precio:D.precio,dto:D.dto,
-    lineas:L,bruto:k.bruto,des:k.des,regalos:k.regalos,total:k.total,estado:D.estado,firma:D.estado==='pendiente'?D.firma:null,pagadoEn:D.estado==='pagado'?hoy():null};
+    por:fdb?YO.n:undefined,lineas:L,bruto:k.bruto,des:k.des,regalos:k.regalos,total:k.total,estado:D.estado,firma:D.estado==='pendiente'?D.firma:null,pagadoEn:D.estado==='pagado'?hoy():null};
   saveAlb(a);D=null;pad_=null;toast('Albarán Nº '+a.num+' guardado');
   go('ver',{alb:a.id,recien:true},true);
 }
@@ -487,7 +496,7 @@ function aceptar(){
 /* ---------- VER ALBARÁN ---------- */
 function paperH(a){
   return `<div class="paper"><div class="hd"><span class="owl"></span><div><b>Bodegas Lairen</b><span>Reparto de vino</span></div><div class="num">ALBARÁN<br><b>Nº ${a.num}</b><br>${fF(a.fecha)}<br>${esc(a.hora||'')}</div></div>
-  <div class="cl">Cliente: ${esc(a.cn)}${a.nsoc?` <span style="color:#7d1d3f">· Nº ${esc(a.nsoc)}</span>`:''}<br><small style="color:#7d6670">${a.precio==='nosocio'?'Precio no socio':'Precio socio'}</small></div>
+  <div class="cl">Cliente: ${esc(a.cn)}${a.nsoc?` <span style="color:#7d1d3f">· Nº ${esc(a.nsoc)}</span>`:''}<br><small style="color:#7d6670">${a.precio==='nosocio'?'Precio no socio':'Precio socio'}${FB?' · Hecho por: '+esc(porDe(a)):''}</small></div>
   <table><thead><tr><th>Producto</th><th class="r">Cant.</th><th class="r">Precio</th><th class="r">Importe</th></tr></thead><tbody>
   ${a.lineas.map(l=>`<tr><td>${esc(l.n)}${l.g?' <b style="color:#0f9d94">· OBSEQUIO (dto. 100 %)</b>':''}</td><td class="r">${l.q}</td><td class="r">${eur(l.p)}</td><td class="r">${eur(l.g?0:l.p*l.q)}</td></tr>`).join('')}
   </tbody></table>
@@ -496,7 +505,7 @@ function paperH(a){
   <div class="stampw"><span class="stamp ${a.anulado?'an':a.estado==='pagado'?'':'pe'}">${a.anulado?'ANULADO':a.estado==='pagado'?'PAGADO':'PENDIENTE DE PAGO'}</span>${pagosDe(a).some(p=>p.f!==a.fecha||p.imp<a.total)?`<div style="font-weight:800;color:#1f9d55;margin-top:6px;font-size:14px">${pagosDe(a).map(p=>`Pagado el ${fF(p.f)}: ${eur(p.imp)}${p.fac?' (factura '+esc(p.fac)+')':''}`).join('<br>')}</div>`:''}${a.estado==='pendiente'&&pagado(a)?`<div style="font-weight:900;color:#e8731a;margin-top:4px">Le queda: ${eur(queda(a))}</div>`:''}</div></div>`;
 }
 function albTxt(a){
-  const t=[`*Bodegas Lairen – reparto de vino*`,`Albarán Nº ${a.num} · ${fF(a.fecha)}`,`Cliente: ${a.cn}`+(a.nsoc?` · Nº socio/cliente ${a.nsoc}`:''),``];
+  const t=[`*Bodegas Lairen – reparto de vino*`,`Albarán Nº ${a.num} · ${fF(a.fecha)}`,`Cliente: ${a.cn}`+(a.nsoc?` · Nº socio/cliente ${a.nsoc}`:''),...(FB?[`Hecho por: ${porDe(a)}`]:[]),``];
   for(const l of a.lineas)t.push(l.g?`• ${l.q} × ${l.n} — OBSEQUIO (${eur(l.p)}, dto. 100 %) = 0,00 €`:`• ${l.q} × ${l.n} (${eur(l.p)}) = ${eur(l.p*l.q)}`);
   t.push('',`Importe: ${eur(a.bruto)}`);if(a.dto)t.push(`Descuento 8 %: −${eur(a.des)}`);
   const pg=pagosDe(a).filter(p=>p.f!==a.fecha||p.imp<a.total);
@@ -532,7 +541,7 @@ function vVer(){
     if(!await modal('¿Anular el albarán Nº '+a.num+'?','<p>Se queda guardado como ANULADO y ya no cuenta en los totales ni en lo pendiente.</p>','Sí, anular'))return;a.anulado=true;saveAlb(a);toast('Albarán anulado');vVer()};
   {const nb=document.querySelector('.paper .num');let tmr=null;const off=()=>{clearTimeout(tmr);tmr=null};
    nb.addEventListener('contextmenu',e=>e.preventDefault());nb.style.userSelect='none';nb.style.webkitUserSelect='none';
-   nb.addEventListener('pointerdown',()=>{off();tmr=setTimeout(async()=>{tmr=null;if(!await pedirClave())return;const m=await modal('¿Borrar el albarán Nº '+a.num+'?','<p>Se borrará del todo y no quedará rastro. No se puede deshacer.</p>','Sí, borrar');if(!m)return;delete S.albs[a.id];rm('albaranes/'+a.id);toast('Albarán borrado');go('historial',{},true)},3000)});
+   nb.addEventListener('pointerdown',()=>{off();if(ROL!=='jefe')return;tmr=setTimeout(async()=>{tmr=null;if(!await pedirClave())return;const m=await modal('¿Borrar el albarán Nº '+a.num+'?','<p>Se borrará del todo y no quedará rastro. No se puede deshacer.</p>','Sí, borrar');if(!m)return;delete S.albs[a.id];rm('albaranes/'+a.id);toast('Albarán borrado');go('historial',{},true)},3000)});
    ['pointerup','pointerleave','pointercancel'].forEach(ev=>nb.addEventListener(ev,off));}
 }
 let pdfLib=null;
@@ -558,7 +567,7 @@ function albImg(a,asCanvas){
       x.fillStyle='#7d1d3f';F(54,900);x.fillText('Bodegas Lairen',190,120);F(32,700);x.fillStyle='#7d6670';x.fillText('Reparto de vino',190,166);
       x.textAlign='right';F(30,900);x.fillText('ALBARÁN',W-60,100);x.fillStyle='#2b1420';F(52,900);x.fillText('Nº '+a.num,W-60,156);F(28,700);x.fillStyle='#7d6670';x.fillText(fF(a.fecha)+' · '+(a.hora||''),W-60,196);
       x.fillStyle='#7d1d3f';x.fillRect(60,232,W-120,6);
-      x.textAlign='left';x.fillStyle='#2b1420';F(36,800);x.fillText('Cliente: '+a.cn+(a.nsoc?'  ·  Nº '+a.nsoc:''),60,300);
+      x.textAlign='left';x.fillStyle='#2b1420';F(36,800);x.fillText('Cliente: '+a.cn+(a.nsoc?'  ·  Nº '+a.nsoc:''),60,300);if(FB){F(24,700);x.fillStyle='#7d6670';x.fillText('Hecho por: '+porDe(a),60,336)}
       F(26,800);x.fillStyle='#7d6670';x.fillText('Producto',60,370);x.textAlign='right';x.fillText('Cant.',700,370);x.fillText('Precio',850,370);x.fillText('Importe',W-60,370);
       let y=430;
       for(const l of a.lineas){x.textAlign='left';x.fillStyle='#2b1420';F(30,700);let n=l.n;while(x.measureText(n).width>540&&n.length>4)n=n.slice(0,-2);x.fillText(n===l.n?n:n+'…',60,y);
@@ -577,12 +586,12 @@ function albImg(a,asCanvas){
 }
 
 /* ---------- RESUMEN DEL DÍA ---------- */
-let diaSel=null;
-function cobrosDe(d){const c=[];for(const a of Object.values(S.albs))if(!a.anulado)for(const p of pagosDe(a))if(p.f===d)c.push({...a,total:p.imp,parcial:r2(p.imp)<r2(a.total),resta:queda(a),fac:p.fac});c.sort((a,b)=>a.num-b.num);return {acto:c.filter(a=>a.fecha===d),atr:c.filter(a=>a.fecha!==d)}}
+let diaSel=null,quienSel='';
+function cobrosDe(d){const c=[];for(const a of Object.values(S.albs))if(!a.anulado)for(const p of pagosDe(a))if(p.f===d&&(!quienSel||porDe(p)===quienSel))c.push({...a,total:p.imp,parcial:r2(p.imp)<r2(a.total),resta:queda(a),fac:p.fac});c.sort((a,b)=>a.num-b.num);return {acto:c.filter(a=>a.fecha===d),atr:c.filter(a=>a.fecha!==d)}}
 function cajaTxt(d){const {acto,atr}=cobrosDe(d);const sa=r2(acto.reduce((s,a)=>s+a.total,0)),sb=r2(atr.reduce((s,a)=>s+a.total,0));
   const t=['*DINERO COBRADO ESTE DÍA*','Cobrado en el acto:'];const ac=a=>(a.fac?` (factura ${a.fac})`:'')+(a.parcial?` (a cuenta${a.resta?', le queda '+eur(a.resta):', ya pagado del todo'})`:'');for(const a of acto)t.push(`  ${a.cn} — Nº ${a.num} — ${eur(a.total)}${ac(a)}`);if(!acto.length)t.push('  (nada)');t.push(`  Subtotal: ${eur(sa)}`,'Cobrado de pendientes anteriores:');for(const a of atr)t.push(`  ${a.cn} — Nº ${a.num} del ${fF(a.fecha)} — ${eur(a.total)}${ac(a)}`);if(!atr.length)t.push('  (nada)');t.push(`  Subtotal: ${eur(sb)}`,`*TOTAL A ENTREGAR: ${eur(sa+sb)}*`);return t.join('\n')}
 function resumenTxt(d,lista){
-  const t=[`*Bodegas Lairen – resumen de reparto*`,`Día ${fF(d)}`,''];
+  const t=[`*Bodegas Lairen – resumen de reparto*`,`Día ${fF(d)}`+(quienSel?` · Repartidor: ${quienSel}`:''),''];
   const grupos={};for(const a of lista)(grupos[a.cn]=grupos[a.cn]||[]).push(a);
   let tot=0,pg=0,pe=0;
   for(const [cn,as] of Object.entries(grupos)){
@@ -600,7 +609,9 @@ function resumenTxt(d,lista){
 function vHoy(){
   const d=diaSel||hoy();
   setTop('Resumen del día','Para enviar a la tienda');
-  const lista=Object.values(S.albs).filter(a=>a.fecha===d).sort((a,b)=>a.num-b.num);
+  const quienes=[...new Set(Object.values(S.albs).flatMap(a=>[a.fecha===d?porDe(a):null,...pagosDe(a).filter(p=>p.f===d).map(porDe)]).filter(Boolean))];
+  if(quienSel&&!quienes.includes(quienSel))quienSel='';
+  const lista=Object.values(S.albs).filter(a=>a.fecha===d&&(!quienSel||porDe(a)===quienSel)).sort((a,b)=>a.num-b.num);
   const txt=resumenTxt(d,lista);
   const vl=lista.filter(a=>!a.anulado);
   const tot=r2(vl.reduce((s,a)=>s+a.total,0)),pe=r2(vl.filter(a=>a.estado==='pendiente').reduce((s,a)=>s+queda(a),0));
@@ -611,7 +622,7 @@ function vHoy(){
   <h4 style="margin:14px 0 0">Cobrado de pendientes anteriores</h4>${atr.map(fil).join('')||'<p class="hint">Nada</p>'}<div class="row" style="font-weight:800"><span class="sp">Subtotal</span>${eur(sb)}</div>
   <div class="tot"><div class="big"><span>A entregar</span><span>${eur(sa+sb)}</span></div></div></div>`;
   const hay=lista.length||acto.length||atr.length;
-  $('#app').innerHTML=`<div class="fld"><label>Día<input type="date" id="dia" value="${d}"></label></div>
+  $('#app').innerHTML=`<div class="fld"><label>Día<input type="date" id="dia" value="${d}"></label></div>${FB&&quienes.length>1?`<div class="seg" id="qs" style="margin-bottom:12px"><button data-q="" class="${quienSel?'':'on'}">Todos</button>${quienes.map(q=>`<button data-q="${esc(q)}" class="${quienSel===q?'on':''}">${esc(q)}</button>`).join('')}</div>`:''}
   <div class="stats"><div class="stat s1"><b>${eur(sa+sb)}</b><span>Dinero a entregar</span></div><div class="stat s2"><b>${eur(pe)}</b><span>Queda pendiente</span></div></div>
   ${hay?`<a class="btn wa" href="${esc(waUrl(S.cfg.tTel,txt))}" target="_blank" rel="noopener">Enviar a la tienda por WhatsApp</a>
   <button class="btn sec" id="cp">Copiar el resumen</button>
@@ -621,7 +632,7 @@ function vHoy(){
   <h2>Vendido este día, por cliente</h2>${lista.length?'':'<p class="hint">Ese día no hay albaranes nuevos.</p>'}${Object.entries(grupos).map(([cn,as])=>`<div class="card grp"><h4>${esc(cn)}</h4>${as.map(a=>`<button class="it row" style="width:100%;text-align:left;padding:6px 0" data-a="${esc(a.id)}"><span class="sp">Nº ${a.num} · ${a.lineas.map(l=>l.q+' '+esc(l.n)+(l.g?' (obsequio)':'')).join(', ')}</span><b>${eur(a.total)}</b> <span class="pill ${a.anulado?'an':a.estado==='pagado'?'pg':'pe'}">${a.anulado?'Anulado':a.estado==='pagado'?'Pagado':'Pendiente'}</span></button>`).join('')}</div>`).join('')}
   <details class="card resumen"><summary style="font-weight:800;min-height:32px">Ver el texto que se envía</summary><pre>${esc(txt)}</pre></details>`
   :'<p class="empty">Ese día no hay albaranes ni cobros.</p>'}`;
-  $('#dia').onchange=e=>{diaSel=e.target.value||null;vHoy()};
+  $('#dia').onchange=e=>{diaSel=e.target.value||null;vHoy()};const qs=$('#qs');if(qs)qs.onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;quienSel=b.dataset.q;vHoy()};
   const cp=$('#cp');if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText(txt);toast('Copiado')}catch(e){toast('No se pudo copiar')}};
   $('#app').onclick=e=>{const b=e.target.closest('[data-a]');if(b)go('ver',{alb:b.dataset.a})};
 }
@@ -644,7 +655,7 @@ function pintaHist(){
   const l=albsArr().filter(a=>(histF!=='pend'||(!a.anulado&&a.estado==='pendiente'))&&(!q||slug(a.cn).includes(q)||String(a.num)===histQ.trim()));
   let last='';
   $('#hl').innerHTML=l.length?l.slice(0,300).map(a=>{const c=cliOf(a.cid)||{id:'x',n:a.cn};const h=a.fecha!==last?`<p class="hint" style="margin:12px 0 0">${fF(a.fecha)}</p>`:'';last=a.fecha;
-    return h+`<button class="it" data-a="${esc(a.id)}">${logoH(c)}<span class="sp"><b>${esc(a.cn)}</b><small>Nº ${a.num} · ${a.lineas.reduce((s,x)=>s+x.q,0)} uds.</small></span><span style="text-align:right"><b>${eur(a.total)}</b><span class="pill ${a.anulado?'an':a.estado==='pagado'?'pg':'pe'}">${a.anulado?'Anulado':a.estado==='pagado'?'Pagado':'Pendiente'}</span></span></button>`}).join('')
+    return h+`<button class="it" data-a="${esc(a.id)}">${logoH(c)}<span class="sp"><b>${esc(a.cn)}</b><small>Nº ${a.num} · ${a.lineas.reduce((s,x)=>s+x.q,0)} uds.${FB?' · '+esc(porDe(a)):''}</small></span><span style="text-align:right"><b>${eur(a.total)}</b><span class="pill ${a.anulado?'an':a.estado==='pagado'?'pg':'pe'}">${a.anulado?'Anulado':a.estado==='pagado'?'Pagado':'Pendiente'}</span></span></button>`}).join('')
     :'<p class="empty">No hay albaranes que mostrar.</p>';
 }
 
@@ -666,7 +677,7 @@ function vCliente(){
   <label class="chk"><input type="checkbox" id="cs" ${c.socio!==false?'checked':''}> Es socio (usa precio socio)</label>
   <label class="chk"><input type="checkbox" id="cd" ${c.d8?'checked':''}> Lleva descuento del 8 %</label>
   <button class="btn" id="gc">Guardar datos</button></div>
-  <h2>Sus albaranes</h2><div class="card list">${as.length?as.slice(0,100).map(a=>`<button class="it" data-a="${esc(a.id)}"><span class="sp"><b>Nº ${a.num}</b><small>${fF(a.fecha)}</small></span><b>${eur(a.total)}</b><span class="pill ${a.anulado?'an':a.estado==='pagado'?'pg':'pe'}">${a.anulado?'Anulado':a.estado==='pagado'?'Pagado':'Pendiente'}</span></button>`).join(''):'<p class="empty">Aún no tiene albaranes.</p>'}</div>
+  <h2>Sus albaranes</h2><div class="card list">${as.length?as.slice(0,100).map(a=>`<button class="it" data-a="${esc(a.id)}"><span class="sp"><b>Nº ${a.num}</b><small>${fF(a.fecha)}${FB?' · '+esc(porDe(a)):''}</small></span><b>${eur(a.total)}</b><span class="pill ${a.anulado?'an':a.estado==='pagado'?'pg':'pe'}">${a.anulado?'Anulado':a.estado==='pagado'?'Pagado':'Pendiente'}</span></button>`).join(''):'<p class="empty">Aún no tiene albaranes.</p>'}</div>
   <button class="btn dan" id="qc">Quitar este cliente</button>`;
   $('#nv').onclick=()=>empezar(c.id);
   const cfb=$('#cf');if(cfb)cfb.onclick=()=>cobrarFactura(c,pend);
@@ -678,9 +689,15 @@ function vCliente(){
 }
 
 /* ---------- AJUSTES ---------- */
-function vAjustes(){
+function vAjustes(){if(FB&&ROL!=='jefe')return vAjustesOtro();
   setTop('Ajustes','Precios, productos y tienda');
-  $('#app').innerHTML=`<p class="hint" style="text-align:center">Versión 13/12 22:06</p><h2>Copia de seguridad</h2><div class="card"><p class="hint" style="margin-top:0">Todo se guarda en este móvil. Haz una copia de vez en cuando y mándatela a ti mismo por WhatsApp o al correo. ${S.cfg.ultCopia?'Última copia: '+fF(S.cfg.ultCopia)+'.':'Aún no has hecho ninguna.'}</p><button class="btn" id="bk1">Hacer copia de seguridad</button><button class="btn sec" id="bk2">Recuperar desde una copia</button></div>
+  $('#app').innerHTML=`${fdb?`<h2>Quién puede entrar</h2><div class="card"><p class="hint" style="margin-top:0">Has entrado como <b>${esc(YO.e)}</b>. Pon aquí el nombre y el correo de Gmail de cada persona.</p>
+  <div class="fld"><label>Tu nombre (sale en tus albaranes)<input id="jn" value="${esc(nomJefe())}"></label></div>
+  <div id="gl">${((USU&&USU.gente)||[]).map(g=>filaGente(g)).join('')}</div>
+  <button class="btn sec" id="ga">+ Añadir persona</button><button class="btn" id="gg">Guardar personas</button>
+  <button class="btn sec" id="sal">Salir de esta cuenta</button></div>
+  <h2>Archivar y vaciar la nube</h2><div class="card"><p class="hint" style="margin-top:0">Pensado para hacerlo al cerrar la campaña (31 de julio). Guarda en un archivo los albaranes ya pagados o anulados hasta el día que elijas y los quita de la nube. Los pendientes se quedan siempre. El archivo se puede volver a cargar con "Recuperar desde una copia".</p>
+  <div class="fld"><label>Hasta el día (incluido)<input type="date" id="arD" value="${(()=>{const d=new Date();const y=d.getMonth()>=7?d.getFullYear():d.getFullYear()-1;return y+'-07-31'})()}"></label></div><button class="btn sec" id="arB">Archivar y vaciar</button></div>`:''}<p class="hint" style="text-align:center">Versión 14/12 17:10</p><h2>Copia de seguridad</h2><div class="card"><p class="hint" style="margin-top:0">${fdb?'Todo se guarda en la nube. Si quieres, puedes guardar además una copia tuya.':'Todo se guarda en este móvil. Haz una copia'} ${fdb?'':' de vez en cuando y mándatela a ti mismo por WhatsApp o al correo.'} ${S.cfg.ultCopia?'Última copia: '+fF(S.cfg.ultCopia)+'.':'Aún no has hecho ninguna.'}</p><button class="btn" id="bk1">Hacer copia de seguridad</button><button class="btn sec" id="bk2">Recuperar desde una copia</button></div>
   <h2>Productos y precios</h2><p class="hint">Precios por caja o unidad, con IVA. Toca la foto para cambiarla.</p>
   <div class="card" id="pl">${S.prods.map(p=>`<div class="prow" data-id="${esc(p.id)}"><button class="ph" data-foto="${esc(p.id)}" aria-label="Foto de ${esc(p.n)}">${foto(p)}</button><div><input data-k="n" value="${esc(p.n)}" aria-label="Nombre">
   ${p.reg?'<p class="hint" style="margin:4px 0 0">Solo para obsequios</p>':`<div class="pr"><label>Precio socio<input data-k="s" inputmode="decimal" value="${p.s!=null?String(p.s).replace('.',','):''}"></label><label>Precio no socio<input data-k="ns" inputmode="decimal" placeholder="Falta" value="${p.ns!=null?String(p.ns).replace('.',','):''}"></label></div>`}
@@ -696,11 +713,19 @@ function vAjustes(){
   <h2>Clave</h2><div class="card"><p class="hint">Al empezar la clave es 1234. Cámbiala por una tuya.</p>
   <div class="fld"><label>Clave actual<input id="k0" type="password" inputmode="numeric"></label></div><div class="fld"><label>Clave nueva<input id="k1" type="password" inputmode="numeric"></label></div>
   <button class="btn" id="gk">Cambiar clave</button></div>`;
+  if(fdb){$('#ga').onclick=()=>{$('#gl').insertAdjacentHTML('beforeend',filaGente({n:'',e:'',r:'rep'}))};
+    $('#gl').onclick=e=>{const b=e.target.closest('[data-qg]');if(b)b.closest('.gente').remove()};
+    $('#gg').onclick=()=>{const g=$$('#gl .gente').map(r=>({n:r.querySelector('[data-k="n"]').value.trim(),e:r.querySelector('[data-k="e"]').value.trim().toLowerCase(),r:r.querySelector('[data-k="r"]').value})).filter(x=>x.e);
+      if(g.some(x=>!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x.e)))return toast('Hay un correo mal escrito');
+      for(const x of g)if(!x.n)x.n=x.e.split('@')[0];
+      USU={...(USU||{}),jefe:YO.e,jefeN:$('#jn').value.trim()||'Javier',gente:g,rep:g.filter(x=>x.r==='rep').map(x=>x.e),ver:g.filter(x=>x.r==='ver').map(x=>x.e)};
+      YO.n=USU.jefeN;put('config/usuarios',USU);toast('Personas guardadas');vAjustes()};
+    $('#sal').onclick=salir;$('#arB').onclick=archivar;}
   $('#bk1').onclick=hacerCopia;
   $('#bk2').onclick=()=>{const f=document.createElement('input');f.type='file';f.accept='.json,application/json';f.onchange=async()=>{const file=f.files[0];if(!file)return;try{const d=JSON.parse(await file.text());if(!d||d.app!=='lairen'||!d.datos)throw 0;
     const n=Object.keys(d.datos).filter(k=>k.startsWith('albaranes/')).length;
     if(!await modal('¿Recuperar esta copia?',`<p>Copia del ${fF(d.fecha)} con ${n} albaranes. Sustituye lo que hay ahora en el móvil.</p>`,'Sí, recuperar'))return;
-    await IDB.clear();for(const [k,v] of Object.entries(d.datos))await IDB.put(k,v);cargar(d.datos);toast('Copia recuperada');go('inicio')}catch(e){toast('Ese archivo no es una copia válida')}};f.click()};
+    if(fdb){for(const [k,v] of Object.entries(d.datos))if(k!=='config/usuarios')put(k,v);cargar(ALL)}else{await IDB.clear();for(const [k,v] of Object.entries(d.datos))await IDB.put(k,v);cargar(d.datos)}toast('Copia recuperada');go('inicio')}catch(e){toast('Ese archivo no es una copia válida')}};f.click()};
   $('#pl').onclick=async e=>{const b=e.target.closest('[data-foto]');if(!b)return;const d=await pickImage(360);if(!d)return;S.fotos[b.dataset.foto]=d;put('fotos/'+b.dataset.foto,{d});b.innerHTML=`<img src="${esc(d)}" alt="">`;toast('Foto guardada')};
   $('#gp').onclick=()=>{
     for(const r of $$('.prow')){const p=S.prods.find(x=>x.id===r.dataset.id);const g=k=>r.querySelector(`[data-k="${k}"]`);
@@ -714,9 +739,83 @@ function vAjustes(){
   $('#gk').onclick=()=>{if($('#k0').value!==String(S.cfg.pin))return toast('La clave actual no es correcta');const n=$('#k1').value.trim();if(n.length<4)return toast('La clave nueva debe tener 4 números o más');S.cfg.pin=n;saveCfg();toast('Clave cambiada');vAjustes()};
 }
 
+/* ---------- nube ---------- */
+function filaGente(g){return `<div class="gente"><div class="fld" style="margin:0"><label>Nombre<input data-k="n" value="${esc(g.n)}" placeholder="Ej. Molina"></label></div><div class="fld" style="margin:0"><label>Correo de Gmail<input data-k="e" type="email" autocomplete="off" value="${esc(g.e)}" placeholder="nombre@gmail.com"></label></div>
+  <div class="fld" style="margin:0"><label>Qué puede hacer<select data-k="r"><option value="rep" ${g.r==='rep'?'selected':''}>Hacer albaranes, cobrar y anular</option><option value="ver" ${g.r==='ver'?'selected':''}>Solo ver (para la tienda)</option></select></label></div><button class="tog" data-qg style="justify-self:start">Quitar a esta persona</button></div>`}
+function vAjustesOtro(){
+  setTop('Ajustes','Tu cuenta');
+  $('#app').innerHTML=`<div class="card"><p style="margin-top:0">Has entrado como <b>${esc(YO.n)}</b><br><small>${esc(YO.e)}</small></p><p class="hint">${ROL==='ver'?'Puedes ver todos los albaranes, cobros y el resumen del día. No puedes cambiar nada.':'Puedes hacer albaranes, cobrar y anular. Los precios los cambia Javier.'}</p><button class="btn sec" id="sal">Salir de esta cuenta</button></div><p class="hint" style="text-align:center">Versión 14/12 17:10</p>`;
+  $('#sal').onclick=salir;
+}
+async function salir(){if(!await modal('¿Salir de esta cuenta?','<p>Para volver a entrar necesitarás tu cuenta de Google.</p>','Salir'))return;await firebase.auth().signOut();location.replace(location.pathname+'?v='+Date.now())}
+function pantallaNube(html){$('#tabs').hidden=true;setTop('Bodegas Lairen','Reparto de vino');$('#app').innerHTML=`<div class="card" style="text-align:center;margin-top:20px">${html}</div>`}
+function entrar(){return new Promise(ok=>{
+  pantallaNube(`<p style="font-size:18px;font-weight:800;margin-top:0">Libro de albaranes</p><p class="hint">Entra con tu cuenta de Google (la de tu Gmail). Solo hace falta la primera vez.</p><button class="btn" id="eg">Entrar con Google</button><p class="hint" id="eh"></p>`);
+  $('#eg').onclick=async()=>{const pr=new firebase.auth.GoogleAuthProvider();pr.setCustomParameters({prompt:'select_account'});$('#eh').textContent='Abriendo Google…';
+    try{await firebase.auth().signInWithPopup(pr)}catch(e){console.warn(e);
+      if(e&&/popup-blocked|operation-not-supported|web-storage/.test(e.code||'')){try{await firebase.auth().signInWithRedirect(pr)}catch(e2){}}
+      $('#eh').textContent=e&&e.code==='auth/popup-closed-by-user'?'Has cerrado la ventana. Vuelve a tocar el botón.':e&&e.code==='auth/network-request-failed'?'No hay internet. La primera vez hace falta conexión.':e&&e.code==='auth/unauthorized-domain'?'Falta un paso en Firebase: añadir la web a los dominios autorizados.':'No se ha podido entrar ('+((e&&e.code)||'error')+').'}};
+  const off=firebase.auth().onAuthStateChanged(u=>{if(u){off();ok(u)}});
+})}
+function rolDe(){const e=YO.e;if(!USU)return null;if(e===USU.jefe)return 'jefe';const g=(USU.gente||[]).find(x=>x.e===e);if(g)return g.r==='ver'?'ver':'rep';return null}
+async function arrancarNube(){
+  firebase.initializeApp(FB);
+  if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&location.search.includes('emu')){firebase.auth().useEmulator('http://localhost:9099');firebase.firestore().useEmulator('localhost',8080);window.__fb=firebase}
+  const base=firebase.firestore();
+  try{await base.enablePersistence({synchronizeTabs:true})}catch(e){console.warn(e)}
+  pantallaNube('<p class="hint">Conectando…</p>');
+  const u=await new Promise(ok=>{const off=firebase.auth().onAuthStateChanged(x=>{off();ok(x)})})||await entrar();
+  YO.e=(u.email||'').toLowerCase();
+  pantallaNube('<p class="hint">Cargando los albaranes…</p>');
+  const sinPermiso=()=>pantallaNube(`<p style="font-size:18px;font-weight:800;margin-top:0">Este correo no tiene permiso</p><p>Has entrado como <b>${esc(YO.e)}</b>. Pide a Javier que te añada en Ajustes → Quién puede entrar.</p><button class="btn sec" id="sal2">Entrar con otra cuenta</button>`)||($('#sal2').onclick=async()=>{await firebase.auth().signOut();location.replace(location.pathname+'?v='+Date.now())});
+  // primera vez del jefe: crear la lista de personas
+  let cfg0;try{cfg0=await base.collection('config').get()}catch(e){if(e&&e.code==='permission-denied')return sinPermiso();cfg0=null}
+  if(cfg0&&!cfg0.docs.some(d=>d.id==='usuarios')){
+    try{await base.doc('config/usuarios').set({jefe:YO.e,jefeN:'Javier',gente:[],rep:[],ver:[]})}catch(e){return sinPermiso()}
+  }
+  fdb=base;
+  const cols=['config','albaranes','facturas','fotos'];let listos=0,primera=null;const prim=new Promise(r=>primera=r);let pend=false;
+  const pintar=()=>{if(!pend)return;if(document.querySelector('.modal')||V==='nuevo'||V==='ajustes'||V==='cliente'){return}const ae=document.activeElement;if(ae&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))return;pend=false;render(true)};
+  setInterval(pintar,2500);
+  for(const col of cols){let first=true;
+    base.collection(col).onSnapshot(sn=>{
+      for(const k of Object.keys(ALL))if(k.startsWith(col+'/'))delete ALL[k];
+      for(const d of sn.docs)ALL[col+'/'+d.id]=d.data();
+      const r0=ROL;cargar(ALL);YO.n=YO.e===(USU&&USU.jefe)?nomJefe():(((USU&&USU.gente)||[]).find(x=>x.e===YO.e)||{}).n||YO.e;ROL=rolDe()||ROL;
+      if(first){first=false;if(++listos===cols.length)primera()}
+      else if(!sn.metadata.hasPendingWrites){pend=true;pintar()}
+    },e=>{console.warn(e);if(e&&e.code==='permission-denied')sinPermiso();else toast('Problema con la nube: '+(e.code||''))});
+  }
+  await prim;
+  ROL=rolDe();if(!ROL)return sinPermiso();
+  document.body.classList.add('rol-'+ROL);$('#tabs').hidden=false;
+  // subir lo que había en este móvil (solo la primera vez)
+  if(ROL==='jefe'&&!Object.keys(ALL).some(k=>k.startsWith('albaranes/')||k==='config/productos'||k==='config/clientes')){
+    let loc={};try{loc=await IDB.all()}catch(e){}
+    const n=Object.keys(loc).filter(k=>k.startsWith('albaranes/')).length;
+    if(Object.keys(loc).length&&await modal('Subir tus datos a la nube',`<p>En este móvil tienes ${n} albaranes, tus clientes, precios y ajustes. ¿Los subo a la nube para que se vean desde todos los móviles?</p>`,'Sí, subirlos')){
+      for(const [k,v] of Object.entries(loc))if(k!=='config/usuarios')put(k,v);cargar(ALL);toast('Datos subidos a la nube')}
+  }
+  return true;
+}
+
+async function archivar(){
+  const d=$('#arD').value;if(!d)return toast('Elige un día');
+  const as=Object.values(S.albs).filter(a=>a.fecha<=d&&(a.anulado||a.estado==='pagado'));
+  if(!as.length)return toast('No hay albaranes pagados o anulados hasta ese día');
+  const ids=new Set(as.map(a=>a.id)),fs=Object.values(S.facts).filter(f=>(f.albs||[]).every(x=>ids.has(x)));
+  const datos={};for(const a of as)datos['albaranes/'+a.id]=ALL['albaranes/'+a.id]||a;for(const f of fs)datos['facturas/'+f.id]=ALL['facturas/'+f.id]||f;
+  const blob=new Blob([JSON.stringify({app:'lairen',v:1,archivo:true,hasta:d,fecha:hoy(),datos})],{type:'application/json'});
+  const r=await compartir(blob,`archivo-albaranes-hasta-${d}.json`,'Archivo de albaranes');
+  if(r==='cancel')return toast('Cancelado. No se ha quitado nada.');
+  if(!await modal('¿Quitar de la nube?',`<p>${as.length} albaranes (del Nº ${Math.min(...as.map(a=>a.num))} al Nº ${Math.max(...as.map(a=>a.num))}) ya están en el archivo${r==='bajado'?' (guardado en Descargas)':''}. ¿Los quito de la nube?</p><p class="hint">Guarda bien ese archivo: es la única copia.</p>`,'Sí, quitar'))return;
+  S.cfg.ultNum=Math.max(Number(S.cfg.ultNum)||0,...Object.values(S.albs).map(a=>a.num||0));saveCfg();
+  for(const a of as){delete S.albs[a.id];rm('albaranes/'+a.id)}for(const f of fs){delete S.facts[f.id];rm('facturas/'+f.id)}
+  toast(as.length+' albaranes archivados');vAjustes();
+}
 /* ---------- copia de seguridad ---------- */
 async function hacerCopia(){
-  const datos=await IDB.all();S.cfg.ultCopia=hoy();datos['config/ajustes']={...S.cfg};await saveCfg();
+  const datos=fdb?JSON.parse(JSON.stringify(ALL)):await IDB.all();S.cfg.ultCopia=hoy();datos['config/ajustes']={...S.cfg};await saveCfg();
   const blob=new Blob([JSON.stringify({app:'lairen',v:1,fecha:hoy(),datos})],{type:'application/json'});
   const r=await compartir(blob,`copia-albaranes-${hoy()}.json`,'Copia de seguridad albaranes');
   toast(r==='cancel'?'Copia cancelada':'Copia hecha');if(V==='ajustes')vAjustes();if(V==='inicio')vInicio();
@@ -724,7 +823,8 @@ async function hacerCopia(){
 /* ---------- arranque ---------- */
 (async()=>{
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-  try{cargar(await IDB.all())}catch(e){console.warn(e);toast('No se pueden guardar datos en este navegador')}
+  if(FB){render=(()=>{const r0=render;return k=>fdb?r0(k):null})();if(!await arrancarNube())return}
+  else try{cargar(await IDB.all())}catch(e){console.warn(e);toast('No se pueden guardar datos en este navegador')}
   const h=location.hash;
   if(h.startsWith('#importar=')){
     try{const js=decodeURIComponent(escape(atob(h.slice(10).replace(/-/g,'+').replace(/_/g,'/'))));const d=JSON.parse(js);
@@ -735,7 +835,7 @@ async function hacerCopia(){
   }
   render();
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-  const comprobar=async()=>{try{const t=await (await fetch('index.html?c='+Date.now(),{cache:'no-store'})).text();const m=t.match(/Versión ([0-9/: ]+)</);if(m&&m[1]!=='13/12 22:06'&&!document.getElementById('upd')){let ya='';try{ya=sessionStorage.getItem('updTo')||''}catch(e){}
+  const comprobar=async()=>{try{const t=await (await fetch('index.html?c='+Date.now(),{cache:'no-store'})).text();const m=t.match(/Versión ([0-9/: ]+)</);if(m&&m[1]!=='14/12 17:10'&&!document.getElementById('upd')){let ya='';try{ya=sessionStorage.getItem('updTo')||''}catch(e){}
     if(V!=='nuevo'&&ya!==m[1]){try{sessionStorage.setItem('updTo',m[1])}catch(e){}try{const r=await navigator.serviceWorker.getRegistration();if(r)await r.update()}catch(e){}location.replace(location.pathname+'?v='+Date.now()+'#'+(V==='nuevo'?'inicio':V==='ver'?'historial':V));return}
     const d=document.createElement('button');d.id='upd';d.className='btn';d.style.cssText='position:fixed;left:16px;right:16px;bottom:84px;width:auto;z-index:25;background:#e8731a';d.textContent='Hay una versión nueva. Toca aquí para actualizar';d.onclick=async()=>{try{const r=await navigator.serviceWorker.getRegistration();if(r)await r.update()}catch(e){}location.replace(location.pathname+'?v='+Date.now()+'#inicio')};document.body.append(d)}}catch(e){}};
   comprobar();document.addEventListener('visibilitychange',()=>{if(!document.hidden)comprobar()});
