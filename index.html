@@ -226,13 +226,13 @@ const FB={"apiKey": "AIzaSyBxg7SRxH0FjAwL2q8oFcou1OB59hBreD8", "authDomain": "al
 const nomJefe=()=>(USU&&USU.jefeN)||'Javier';
 const porDe=x=>x&&x.por||nomJefe();
 function put(path,data){const v=JSON.parse(JSON.stringify(data));
-  if(fdb){ALL[path]=v;fdb.doc(path).set(v).catch(e=>{console.warn(e);toast(e&&e.code==='permission-denied'?'No tienes permiso para cambiar eso':'¡No se ha podido guardar en la nube!')});return Promise.resolve(true)}
+  if(fdb){if(!path.startsWith('publico/'))ALL[path]=v;fdb.doc(path).set(v).catch(e=>{if(path.startsWith('publico/'))return console.warn(e);console.warn(e);toast(e&&e.code==='permission-denied'?'No tienes permiso para cambiar eso':'¡No se ha podido guardar en la nube!')});return Promise.resolve(true)}
   return IDB.put(path,JSON.parse(JSON.stringify(data))).then(()=>true,e=>{console.warn(e);toast('¡No se ha podido guardar! Haz una copia de seguridad.');return false})}
 function rm(path){if(fdb){delete ALL[path];fdb.doc(path).delete().catch(e=>{console.warn(e);toast('No se ha podido borrar')});return}IDB.del(path).catch(e=>console.warn(e))}
 const saveProds=()=>put('config/productos',{items:S.prods});
 const saveClis=()=>put('config/clientes',{items:S.clis});
 const saveCfg=()=>put('config/ajustes',{...S.cfg});
-function saveAlb(a){S.albs[a.id]=a;return put('albaranes/'+a.id,a)}
+function saveAlb(a){S.albs[a.id]=a;if(fdb){if(!a.tok)a.tok=tokNew();put('publico/'+a.tok,pubDe(a))}return put('albaranes/'+a.id,a)}
 function cargar(all){
   S.prods=PRODS;S.clis=CLIS;S.cfg={pin:'1234',tTel:'',tMail:''};S.albs={};S.fotos={};S.facts={};
   for(const [k,v] of Object.entries(all)){
@@ -499,7 +499,7 @@ function firmaPad(clear){
 function aceptar(){
   const L=dLineas();if(!L.length||!D.estado)return;
   const k=calc(L,D.dto),c=cliOf(D.cid),now=new Date();
-  const a={id:'a'+uid(),num:nextNum(),fecha:hoy(),hora:pad(now.getHours())+':'+pad(now.getMinutes()),ts:now.getTime(),cid:c.id,cn:nombreD(),nsoc:D.calle?(D.calle.ns||S.cfg.calleNum||''):(c.nsoc||''),tel:D.calle?D.calle.tel:undefined,precio:D.precio,dto:D.dto,
+  const a={id:'a'+uid(),num:nextNum(),fecha:hoy(),hora:pad(now.getHours())+':'+pad(now.getMinutes()),ts:now.getTime(),cid:c.id,cn:nombreD(),nsoc:D.calle?(D.calle.ns||S.cfg.calleNum||''):(c.nsoc||''),cdir:D.calle?undefined:(c.dir||undefined),ccif:D.calle?undefined:(c.cif||undefined),tel:D.calle?D.calle.tel:undefined,precio:D.precio,dto:D.dto,
     por:fdb?YO.n:undefined,lineas:L,bruto:k.bruto,des:k.des,regalos:k.regalos,total:k.total,estado:D.estado,firma:D.estado==='pendiente'?D.firma:null,pagadoEn:D.estado==='pagado'?hoy():null};
   saveAlb(a);D=null;pad_=null;toast('Albarán Nº '+a.num+' guardado');
   go('ver',{alb:a.id,recien:true},true);
@@ -527,8 +527,9 @@ function albTxt(a){
 }
 function vVer(){
   const a=S.albs[cur.alb],c0=cliOf(a.cid),c=c0&&a.cid==='calle'?{...c0,tel:a.tel||'',ag:''}:c0;
+  if(fdb&&!a.tok&&ROL!=='ver')saveAlb(a);
   setTop('Albarán Nº '+a.num,a.cn,true);
-  $('#app').innerHTML=`${cur.recien?'<p class="hint" style="font-size:16px;color:var(--ok)">Guardado. Ahora envíaselo al cliente:</p>':''}${cur.cobrado?`<p class="hint" style="font-size:16px;color:var(--ok)">Cobro apuntado. Envíale el albarán ${a.estado==='pagado'?'como PAGADO':'con lo que ha pagado'}:</p>`:''}<button class="btn wa" id="pdf">Enviar PDF por WhatsApp</button><p class="hint" id="pdfh" hidden></p>
+  $('#app').innerHTML=`${cur.recien?'<p class="hint" style="font-size:16px;color:var(--ok)">Guardado. Ahora envíaselo al cliente:</p>':''}${cur.cobrado?`<p class="hint" style="font-size:16px;color:var(--ok)">Cobro apuntado. Envíale el albarán ${a.estado==='pagado'?'como PAGADO':'con lo que ha pagado'}:</p>`:''}${fdb&&a.tok?`<a class="btn wa" id="wal" href="${esc(waUrl(c&&c.tel,linkTxt(a)))}" target="_blank" rel="noopener">Enviar a su WhatsApp${c&&c.tel?'':' (elige el chat)'}</a><p class="hint" style="text-align:center;margin-top:-4px">Le llega un enlace para ver y descargar el albarán en PDF.</p>`:''}<button class="btn ${fdb&&a.tok?'sec':'wa'}" id="pdf">Enviar PDF por WhatsApp</button><p class="hint" id="pdfh" hidden></p>
   <a class="btn sec" id="wa" href="${esc(waUrl(c&&c.tel,albTxt(a)))}" target="_blank" rel="noopener">Enviar como texto${c&&c.tel?' a su WhatsApp':''}</a>
   <div style="margin-top:14px">${paperH(a)}</div>
 
@@ -553,15 +554,64 @@ function vVer(){
     if(!await modal('¿Anular el albarán Nº '+a.num+'?','<p>Se queda guardado como ANULADO y ya no cuenta en los totales ni en lo pendiente.</p>','Sí, anular'))return;a.anulado=true;saveAlb(a);toast('Albarán anulado');vVer()};
   {const nb=document.querySelector('.paper .num');let tmr=null;const off=()=>{clearTimeout(tmr);tmr=null};
    nb.addEventListener('contextmenu',e=>e.preventDefault());nb.style.userSelect='none';nb.style.webkitUserSelect='none';
-   nb.addEventListener('pointerdown',()=>{off();if(ROL!=='jefe')return;tmr=setTimeout(async()=>{tmr=null;if(!await pedirClave())return;const m=await modal('¿Borrar el albarán Nº '+a.num+'?','<p>Se borrará del todo y no quedará rastro. No se puede deshacer.</p>','Sí, borrar');if(!m)return;delete S.albs[a.id];rm('albaranes/'+a.id);toast('Albarán borrado');go('historial',{},true)},3000)});
+   nb.addEventListener('pointerdown',()=>{off();if(ROL!=='jefe')return;tmr=setTimeout(async()=>{tmr=null;if(!await pedirClave())return;const m=await modal('¿Borrar el albarán Nº '+a.num+'?','<p>Se borrará del todo y no quedará rastro. No se puede deshacer.</p>','Sí, borrar');if(!m)return;delete S.albs[a.id];rm('albaranes/'+a.id);if(fdb&&a.tok)rm('publico/'+a.tok);toast('Albarán borrado');go('historial',{},true)},3000)});
    ['pointerup','pointerleave','pointercancel'].forEach(ev=>nb.addEventListener(ev,off));}
 }
 let pdfLib=null;
 function cargarPdf(){if(window.jspdf)return Promise.resolve(window.jspdf);if(pdfLib)return pdfLib;pdfLib=new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='jspdf.umd.min.js';sc.onload=()=>ok(window.jspdf);sc.onerror=()=>{pdfLib=null;ko(new Error('pdf'))};document.head.append(sc)});return pdfLib}
+const EMP={marca:'Bodegas Lairen',razon:'SAN ISIDRO, SDAD. COOP. DE CLM',dir:'Calle Charco, 69',cp:'45830 MIGUEL ESTEBAN (TOLEDO)',tel:'925 172 040',reg:'Registro de productores: ENV/2023/000008701',cif:'C.I.F. F45000742'};
+const IVA=21;
+function owlColor(col){return new Promise(r=>{const o=new Image();o.onload=()=>{const c=document.createElement('canvas');c.width=o.width;c.height=o.height;const x=c.getContext('2d');x.drawImage(o,0,0);x.globalCompositeOperation='source-in';x.fillStyle=col;x.fillRect(0,0,c.width,c.height);r(c.toDataURL('image/png'))};o.src=OWL})}
 async function albPdf(a){
-  const [lib,cv]=await Promise.all([cargarPdf(),albImg(a,true)]);
-  const W=210,h=W*cv.height/cv.width,doc=new lib.jsPDF({unit:'mm',format:[W,h],orientation:W>h?'l':'p'});
-  doc.addImage(cv.toDataURL('image/jpeg',.9),'JPEG',0,0,W,h);
+  const [lib,owlW]=await Promise.all([cargarPdf(),owlColor('#7d1d3f')]);
+  const doc=new lib.jsPDF({unit:'mm',format:'a5',orientation:'p'});
+  const W=148,M=10,c=cliOf(a.cid)||{};
+  const n2=v=>r2(v).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const n4=v=>(Math.round(v*10000)/10000).toLocaleString('es-ES',{minimumFractionDigits:4,maximumFractionDigits:4});
+  const T=(t,x,y,o={})=>{doc.setFont('helvetica',o.b?'bold':'normal');doc.setFontSize(o.s||8);doc.setTextColor(...(o.c||[30,20,25]));doc.text(String(t),x,y,{align:o.a||'left'})};
+  const box=(x,y,w,h,fill)=>{doc.setDrawColor(90,80,85);doc.setLineWidth(.3);if(fill){doc.setFillColor(...fill);doc.rect(x,y,w,h,'FD')}else doc.rect(x,y,w,h)};
+  // cabecera empresa
+  doc.addImage(owlW,'PNG',M+2,8,13,20.4);
+  T(EMP.marca,M+18,15,{b:1,s:15,c:[125,29,63]});T('Reparto de vino',M+18,20,{s:8,c:[110,95,100]});
+  let y=32;for(const l of [EMP.razon,EMP.dir,EMP.cp,'Tel. '+EMP.tel,EMP.reg,EMP.cif]){T(l,M,y,{s:6.5,b:l===EMP.razon});y+=3.2}
+  T('Albarán',W-M,14,{b:1,s:16,a:'right'});
+  // cliente
+  const cl=[a.cn,a.cdir||c.dir||'',a.ccif||c.cif?('C.I.F./N.I.F. '+(a.ccif||c.cif)):''].filter(Boolean);
+  y=22;for(const l of cl){const ls=doc.splitTextToSize(l,62);for(const k of ls){T(k,W-M-62,y,{s:8.5,b:l===a.cn});y+=4}}
+  if(a.por)T('Repartidor: '+a.por,W-M-62,Math.max(y,38),{s:7,c:[110,95,100]});
+  // casillas
+  y=54;const cw=[30,32,30,W-2*M-92];const hd=['Cliente nº','Albarán nº','Fecha','Estado'];
+  const vals=[a.nsoc||'—',String(a.num),fF(a.fecha)+(a.hora?' '+a.hora:''),a.anulado?'ANULADO':a.estado==='pagado'?'Pagado':'Pendiente'];
+  let x=M;for(let k=0;k<4;k++){box(x,y,cw[k],12,[236,236,236]);T(hd[k],x+2,y+4.5,{s:7,c:[90,80,85]});T(vals[k],x+2,y+9.5,{s:9,b:1});x+=cw[k]}
+  // tabla
+  y=73;const cx={art:M+1,can:88,pre:108,dto:119,imp:W-M-1};
+  T('Artículo',cx.art,y,{s:7.5,b:1});T('Cantidad',cx.can,y,{s:7.5,b:1,a:'right'});T('Precio',cx.pre,y,{s:7.5,b:1,a:'right'});T('Dto.',cx.dto,y,{s:7.5,b:1,a:'right'});T('Importe',cx.imp,y,{s:7.5,b:1,a:'right'});
+  doc.setDrawColor(90,80,85);doc.setLineWidth(.3);doc.line(M,y+1.5,W-M,y+1.5);y+=6;
+  let base=0;
+  for(const l of a.lineas){
+    if(y>150){doc.addPage();y=20}
+    const pn=l.p/(1+IVA/100),dt=l.g?100:(a.dto?8:0),imp=r2(l.q*pn*(1-dt/100));base+=imp;
+    const nm=doc.splitTextToSize(l.n.toUpperCase()+(l.g?' (OBSEQUIO)':''),68);
+    T(nm[0],cx.art,y,{s:7.5});T(n2(l.q).replace(',00',''),cx.can,y,{s:7.5,a:'right'});T(n4(pn),cx.pre,y,{s:7.5,a:'right'});T(n2(dt).replace(',00',',0'),cx.dto,y,{s:7.5,a:'right'});T(n2(imp),cx.imp,y,{s:7.5,a:'right'});
+    y+=4.6;
+  }
+  base=r2(base);const total=r2(a.total),cuota=r2(total-base);
+  // sello
+  const st=a.anulado?['ANULADO',[130,130,130]]:a.estado==='pagado'?['PAGADO',[31,157,85]]:null;
+  if(st){doc.setTextColor(...st[1]);doc.setDrawColor(...st[1]);doc.setLineWidth(.8);doc.setFont('helvetica','bold');doc.setFontSize(20);const tw=doc.getTextWidth(st[0]);doc.text(st[0],W/2-tw/2,Math.min(y+14,150));doc.rect(W/2-tw/2-3,Math.min(y+14,150)-8,tw+6,11)}
+  const pg=pagosDe(a).filter(p=>p.f!==a.fecha||p.imp<a.total);
+  if(pg.length&&!a.anulado){let yy=Math.min(y+22,154);for(const p of pg){T(`Pagado el ${fF(p.f)}: ${n2(p.imp)} €${p.fac?' (factura '+p.fac+')':''}`,M+1,yy,{s:7,c:[31,130,70]});yy+=3.5}
+    if(a.estado==='pendiente'&&pagado(a))T('Le queda: '+n2(queda(a))+' €',M+1,yy,{s:7.5,b:1,c:[200,100,20]})}
+  // pie
+  y=163;T('Bruto',70,y,{s:8});T(n2(base),95,y,{s:8,a:'right'});
+  box(M,y+2,40,25);T('Recibí:',M+2,y+6,{s:7.5});
+  if(a.firma){try{doc.addImage(a.firma,'PNG',M+1,y+7,38,19)}catch(e){}}
+  box(M+42,y+2,W-2*M-42,25);
+  const hx=[M+46,M+66,M+80,M+100,W-M-2];
+  T('Base',hx[0],y+7,{s:7.5,b:1});T('I.V.A.',hx[1],y+7,{s:7.5,b:1});T('Cuota IVA',hx[2],y+7,{s:7.5,b:1});T('Total',hx[4],y+7,{s:7.5,b:1,a:'right'});
+  T(n2(base),hx[0],y+13,{s:8});T(n2(IVA),hx[1],y+13,{s:8});T(n2(cuota),hx[2],y+13,{s:8});T(n2(total),hx[4],y+13,{s:8,a:'right'});
+  T('IVA incluido en los precios de venta',M+46,y+24,{s:6,c:[110,95,100]});
+  box(M,y+30,W-2*M,9,[236,236,236]);T('Total albarán',M+40,y+36,{s:9.5,b:1});T(n2(total)+' €',W-M-3,y+36,{s:11,b:1,a:'right'});
   doc.setProperties({title:'Albarán Nº '+a.num+' – Bodegas Lairen'});
   return doc.output('blob');
 }
@@ -682,6 +732,8 @@ function vCliente(){
   <h2>Datos</h2><div class="card">
   <div class="fld"><label>Nombre<input id="cn" value="${esc(c.n)}"></label></div>
   <div class="fld"><label>Nº de socio / cliente (el de la bodega)<input id="cns" inputmode="numeric" placeholder="Ej. 1234" value="${esc(c.nsoc||'')}"></label></div>
+  <div class="fld"><label>C.I.F. / N.I.F. (opcional)<input id="ccf" autocomplete="off" value="${esc(c.cif||'')}"></label></div>
+  <div class="fld"><label>Dirección (opcional)<input id="cdr" autocomplete="off" placeholder="Calle, número, pueblo" value="${esc(c.dir||'')}"></label></div>
   <div class="fld"><label>Cómo lo tienes en la agenda<input id="cag" placeholder="Ej. Periquillo" value="${esc(c.ag||'')}"></label></div>
   <div class="fld"><label>WhatsApp<input id="ct" type="tel" inputmode="tel" placeholder="Mantén el dedo aquí y pulsa Pegar" value="${esc(c.tel)}"></label></div>
   <button class="btn sec" id="agb" style="margin:-4px 0 12px" hidden>Elegir de la agenda del móvil</button>
@@ -695,7 +747,7 @@ function vCliente(){
   const cfb=$('#cf');if(cfb)cfb.onclick=()=>cobrarFactura(c,pend);
   $('#agb').onclick=async()=>{try{const r=await navigator.contacts.select(['name','tel'],{multiple:false});const k=r&&r[0];if(!k)return;const t=(k.tel||[])[0];if(t)$('#ct').value=t;if(k.name&&k.name[0])$('#cag').value=k.name[0];toast(t?'Número puesto. Dale a Guardar datos.':'Ese contacto no tiene número')}catch(e){toast('Aquí no deja abrir la agenda. Escribe o pega el número.')}};
   $('#lg').onclick=async()=>{const d=await pickImage(240);if(!d)return;S.fotos['c_'+c.id]=d;put('fotos/c_'+c.id,{d});vCliente()};
-  $('#gc').onclick=()=>{const n=$('#cn').value.trim();if(n)c.n=n;c.tel=$('#ct').value.trim();c.ag=$('#cag').value.trim();c.nsoc=$('#cns').value.trim();c.t=$('#ctp').value;c.socio=$('#cs').checked;c.d8=$('#cd').checked;saveClis();toast('Datos guardados');vCliente()};
+  $('#gc').onclick=()=>{const n=$('#cn').value.trim();if(n)c.n=n;c.tel=$('#ct').value.trim();c.ag=$('#cag').value.trim();c.nsoc=$('#cns').value.trim();c.cif=$('#ccf').value.trim();c.dir=$('#cdr').value.trim();c.t=$('#ctp').value;c.socio=$('#cs').checked;c.d8=$('#cd').checked;saveClis();toast('Datos guardados');vCliente()};
   $('#qc').onclick=async()=>{const m=await modal('¿Quitar '+c.n+'?','<p>Desaparece de la lista de clientes. Sus albaranes se quedan guardados.</p>','Quitar');if(!m)return;S.clis=S.clis.filter(x=>x.id!==c.id);saveClis();go('inicio',{},true)};
   $('#app').onclick=e=>{const b=e.target.closest('[data-a]');if(b)return go('ver',{alb:b.dataset.a});const k=e.target.closest('[data-cob]');if(k)cobrar(S.albs[k.dataset.cob],vCliente)};
 }
@@ -709,7 +761,7 @@ function vAjustes(){if(FB&&ROL!=='jefe')return vAjustesOtro();
   <button class="btn sec" id="ga">+ Añadir persona</button><button class="btn" id="gg">Guardar personas</button>
   <button class="btn sec" id="sal">Salir de esta cuenta</button></div>
   <h2>Archivar y vaciar la nube</h2><div class="card"><p class="hint" style="margin-top:0">Pensado para hacerlo al cerrar la campaña (31 de julio). Guarda en un archivo los albaranes ya pagados o anulados hasta el día que elijas y los quita de la nube. Los pendientes se quedan siempre. El archivo se puede volver a cargar con "Recuperar desde una copia".</p>
-  <div class="fld"><label>Hasta el día (incluido)<input type="date" id="arD" value="${(()=>{const d=new Date();const y=d.getMonth()>=7?d.getFullYear():d.getFullYear()-1;return y+'-07-31'})()}"></label></div><button class="btn sec" id="arB">Archivar y vaciar</button></div>`:''}<p class="hint" style="text-align:center">Versión 14/12 22:18</p><h2>Copia de seguridad</h2><div class="card"><p class="hint" style="margin-top:0">${fdb?'Todo se guarda en la nube. Si quieres, puedes guardar además una copia tuya.':'Todo se guarda en este móvil. Haz una copia'} ${fdb?'':' de vez en cuando y mándatela a ti mismo por WhatsApp o al correo.'} ${S.cfg.ultCopia?'Última copia: '+fF(S.cfg.ultCopia)+'.':'Aún no has hecho ninguna.'}</p><button class="btn" id="bk1">Hacer copia de seguridad</button><button class="btn sec" id="bk2">Recuperar desde una copia</button></div>
+  <div class="fld"><label>Hasta el día (incluido)<input type="date" id="arD" value="${(()=>{const d=new Date();const y=d.getMonth()>=7?d.getFullYear():d.getFullYear()-1;return y+'-07-31'})()}"></label></div><button class="btn sec" id="arB">Archivar y vaciar</button></div>`:''}<p class="hint" style="text-align:center">Versión 15/12 11:58</p><h2>Copia de seguridad</h2><div class="card"><p class="hint" style="margin-top:0">${fdb?'Todo se guarda en la nube. Si quieres, puedes guardar además una copia tuya.':'Todo se guarda en este móvil. Haz una copia'} ${fdb?'':' de vez en cuando y mándatela a ti mismo por WhatsApp o al correo.'} ${S.cfg.ultCopia?'Última copia: '+fF(S.cfg.ultCopia)+'.':'Aún no has hecho ninguna.'}</p><button class="btn" id="bk1">Hacer copia de seguridad</button><button class="btn sec" id="bk2">Recuperar desde una copia</button></div>
   <h2>Productos y precios</h2><p class="hint">Precios por caja o unidad, con IVA. Toca la foto para cambiarla.</p>
   <div class="card" id="pl">${ordP(S.prods).map(p=>`<div class="prow" data-id="${esc(p.id)}"><button class="ph" data-foto="${esc(p.id)}" aria-label="Foto de ${esc(p.n)}">${foto(p)}</button><div><input data-k="n" value="${esc(p.n)}" aria-label="Nombre">
   ${p.reg?'<p class="hint" style="margin:4px 0 0">Solo para obsequios</p>':`<div class="pr"><label>Precio socio<input data-k="s" inputmode="decimal" value="${p.s!=null?String(p.s).replace('.',','):''}"></label><label>Precio no socio<input data-k="ns" inputmode="decimal" placeholder="Falta" value="${p.ns!=null?String(p.ns).replace('.',','):''}"></label></div>`}<div class="pr"><label>Unidades por caja<input data-k="u" inputmode="numeric" value="${udsDe(p)??''}"></label></div>
@@ -752,11 +804,27 @@ function vAjustes(){if(FB&&ROL!=='jefe')return vAjustesOtro();
 }
 
 /* ---------- nube ---------- */
+function tokNew(){const b=new Uint8Array(15);crypto.getRandomValues(b);return Array.from(b,x=>x.toString(36).padStart(2,'0')).join('')}
+function pubDe(a){const c=cliOf(a.cid)||{};const o={};for(const k of ['num','fecha','hora','cid','cn','nsoc','precio','dto','lineas','bruto','des','regalos','total','estado','firma','pagadoEn','pagos','anulado','por','tok'])if(a[k]!==undefined)o[k]=a[k];
+  o.cdir=a.cdir||(a.cid!=='calle'&&c.dir)||'';o.ccif=a.ccif||(a.cid!=='calle'&&c.cif)||'';if(!o.por)o.por=porDe(a);return o}
+const linkDe=a=>location.origin+location.pathname+'#alb='+a.tok;
+const linkTxt=a=>[`*Bodegas Lairen – reparto de vino*`,`Albarán Nº ${a.num} del ${fF(a.fecha)}`,`Total: ${eur(a.total)} (IVA incluido) — ${a.anulado?'ANULADO':a.estado==='pagado'?'PAGADO':pagado(a)?'PENDIENTE, queda '+eur(queda(a)):'PENDIENTE DE PAGO'}`,'',`Ver y descargar el albarán:`,linkDe(a)].join('\n');
+async function verPublico(t){
+  firebase.initializeApp(FB);
+  if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&location.search.includes('emu'))firebase.firestore().useEmulator('localhost',8080);
+  $('#tabs').hidden=true;const top=()=>{setTop('Bodegas Lairen','Reparto de vino');const rf=$('#rf');if(rf)rf.remove()};top();
+  $('#app').innerHTML='<p class="empty">Cargando el albarán…</p>';
+  let a=null;try{const d=await firebase.firestore().doc('publico/'+t).get();if(d.exists)a=d.data()}catch(e){console.warn(e)}
+  if(!a){$('#app').innerHTML='<div class="card" style="text-align:center"><p style="font-size:18px;font-weight:800">Este albarán ya no está disponible</p><p class="hint">Pregunta a Bodegas Lairen si necesitas una copia.</p></div>';return}
+  document.title='Albarán Nº '+a.num+' – Bodegas Lairen';
+  $('#app').innerHTML=`<button class="btn wa" id="dpdf">Descargar el albarán en PDF</button><div style="margin-top:14px">${paperH(a)}</div>`;
+  $('#dpdf').onclick=async()=>{const bt=$('#dpdf');bt.disabled=true;bt.textContent='Preparando el PDF…';try{const blob=await albPdf(a);await compartir(blob,`Albaran-${a.num}-Bodegas-Lairen.pdf`,'Albarán Nº '+a.num)}catch(e){toast('No se pudo hacer el PDF')}bt.disabled=false;bt.textContent='Descargar el albarán en PDF'};
+}
 function filaGente(g){return `<div class="gente"><div class="fld" style="margin:0"><label>Nombre<input data-k="n" value="${esc(g.n)}" placeholder="Ej. Molina"></label></div><div class="fld" style="margin:0"><label>Correo de Gmail<input data-k="e" type="email" autocomplete="off" value="${esc(g.e)}" placeholder="nombre@gmail.com"></label></div>
   <div class="fld" style="margin:0"><label>Qué puede hacer<select data-k="r"><option value="rep" ${g.r==='rep'?'selected':''}>Hacer albaranes, cobrar y anular</option><option value="ver" ${g.r==='ver'?'selected':''}>Solo ver (para la tienda)</option></select></label></div><button class="tog" data-qg style="justify-self:start">Quitar a esta persona</button></div>`}
 function vAjustesOtro(){
   setTop('Ajustes','Tu cuenta');
-  $('#app').innerHTML=`<div class="card"><p style="margin-top:0">Has entrado como <b>${esc(YO.n)}</b><br><small>${esc(YO.e)}</small></p><p class="hint">${ROL==='ver'?'Puedes ver todos los albaranes, cobros y el resumen del día. No puedes cambiar nada.':'Puedes hacer albaranes, cobrar y anular. Los precios los cambia Javier.'}</p><button class="btn sec" id="sal">Salir de esta cuenta</button></div><p class="hint" style="text-align:center">Versión 14/12 22:18</p>`;
+  $('#app').innerHTML=`<div class="card"><p style="margin-top:0">Has entrado como <b>${esc(YO.n)}</b><br><small>${esc(YO.e)}</small></p><p class="hint">${ROL==='ver'?'Puedes ver todos los albaranes, cobros y el resumen del día. No puedes cambiar nada.':'Puedes hacer albaranes, cobrar y anular. Los precios los cambia Javier.'}</p><button class="btn sec" id="sal">Salir de esta cuenta</button></div><p class="hint" style="text-align:center">Versión 15/12 11:58</p>`;
   $('#sal').onclick=salir;
 }
 async function salir(){if(!await modal('¿Salir de esta cuenta?','<p>Para volver a entrar necesitarás tu cuenta de Google.</p>','Salir'))return;await firebase.auth().signOut();location.replace(location.pathname+'?v='+Date.now())}
@@ -822,7 +890,7 @@ async function archivar(){
   if(r==='cancel')return toast('Cancelado. No se ha quitado nada.');
   if(!await modal('¿Quitar de la nube?',`<p>${as.length} albaranes (del Nº ${Math.min(...as.map(a=>a.num))} al Nº ${Math.max(...as.map(a=>a.num))}) ya están en el archivo${r==='bajado'?' (guardado en Descargas)':''}. ¿Los quito de la nube?</p><p class="hint">Guarda bien ese archivo: es la única copia.</p>`,'Sí, quitar'))return;
   S.cfg.ultNum=Math.max(Number(S.cfg.ultNum)||0,...Object.values(S.albs).map(a=>a.num||0));saveCfg();
-  for(const a of as){delete S.albs[a.id];rm('albaranes/'+a.id)}for(const f of fs){delete S.facts[f.id];rm('facturas/'+f.id)}
+  for(const a of as){delete S.albs[a.id];rm('albaranes/'+a.id);if(fdb&&a.tok)rm('publico/'+a.tok)}for(const f of fs){delete S.facts[f.id];rm('facturas/'+f.id)}
   toast(as.length+' albaranes archivados');vAjustes();
 }
 /* ---------- copia de seguridad ---------- */
@@ -835,6 +903,7 @@ async function hacerCopia(){
 /* ---------- arranque ---------- */
 (async()=>{
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+  if(FB&&location.hash.startsWith('#alb='))return verPublico(location.hash.slice(5).replace(/[^a-z0-9]/g,''));
   if(FB){render=(()=>{const r0=render;return k=>fdb?r0(k):null})();if(!await arrancarNube())return}
   else try{cargar(await IDB.all())}catch(e){console.warn(e);toast('No se pueden guardar datos en este navegador')}
   const h=location.hash;
@@ -847,7 +916,7 @@ async function hacerCopia(){
   }
   render();
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-  const comprobar=async()=>{try{const t=await (await fetch('index.html?c='+Date.now(),{cache:'no-store'})).text();const m=t.match(/Versión ([0-9/: ]+)</);if(m&&m[1]!=='14/12 22:18'&&!document.getElementById('upd')){let ya='';try{ya=sessionStorage.getItem('updTo')||''}catch(e){}
+  const comprobar=async()=>{try{const t=await (await fetch('index.html?c='+Date.now(),{cache:'no-store'})).text();const m=t.match(/Versión ([0-9/: ]+)</);if(m&&m[1]!=='15/12 11:58'&&!document.getElementById('upd')){let ya='';try{ya=sessionStorage.getItem('updTo')||''}catch(e){}
     if(V!=='nuevo'&&ya!==m[1]){try{sessionStorage.setItem('updTo',m[1])}catch(e){}try{const r=await navigator.serviceWorker.getRegistration();if(r)await r.update()}catch(e){}location.replace(location.pathname+'?v='+Date.now()+'#'+(V==='nuevo'?'inicio':V==='ver'?'historial':V));return}
     const d=document.createElement('button');d.id='upd';d.className='btn';d.style.cssText='position:fixed;left:16px;right:16px;bottom:84px;width:auto;z-index:25;background:#e8731a';d.textContent='Hay una versión nueva. Toca aquí para actualizar';d.onclick=async()=>{try{const r=await navigator.serviceWorker.getRegistration();if(r)await r.update()}catch(e){}location.replace(location.pathname+'?v='+Date.now()+'#inicio')};document.body.append(d)}}catch(e){}};
   comprobar();document.addEventListener('visibilitychange',()=>{if(!document.hidden)comprobar()});
