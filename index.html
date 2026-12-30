@@ -300,7 +300,7 @@ function dib(p){
 }
 const FD=new Set(["miguelete-b", "miguelete-t", "j13-airen", "rosado-3v", "chardonnay-3v", "cabernet", "garrafa5-b", "garrafa5-t", "garrafa2-b", "garrafa2-t", "copas", "abridores"]);const foto=p=>S.fotos[p.id]?`<img src="${esc(S.fotos[p.id])}" alt="">`:FD.has(p.id)?`<img src="img/${p.id}.jpg" alt="">`:dib(p);
 /* logos hechos a partir del rótulo de cada cliente; si se pone una foto en su ficha, manda la foto */
-const LG=new Set(["bar-tibur","bar-debora","bar-rocio"]);
+const LG=new Set(["bar-tibur","bar-debora","bar-rocio","bar-nora"]);
 const logoH=(c,st='')=>{const f=S.fotos['c_'+c.id]||(LG.has(c.id)?`img/logos/${c.id}.png`:'');return f?`<span class="logo" style="${st}background-image:url('${esc(f)}')"></span>`:`<span class="logo" style="${st}background-color:${colOf(c.n)}">${esc(ini(c.n))}</span>`};
 
 /* ---------- cálculos ---------- */
